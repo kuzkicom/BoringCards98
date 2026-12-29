@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wshadow"
+#endif
 #include "render/card_anim.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -22,10 +29,12 @@ constexpr float kElevOmega = 30.0f;
 constexpr float kElevDamping = 0.82f;
 constexpr float kFlipOmega = 26.0f;
 constexpr float kFlipDamping = 0.92f;
-constexpr float kWiggleOmega = 42.0f;
-constexpr float kWiggleDamping = 0.32f;
+constexpr float kWiggleOmega = 44.0f;
+constexpr float kWiggleDamping = 0.48f;
 
-constexpr float kRestJitterMax = 0.014f;
+constexpr float kRestJitterMax = 0.0f;
+constexpr float kMaxDragTiltRad = 4.0f * (kPi / 180.0f);
+constexpr float kHoverLiftPx = 2.0f;
 constexpr float kCascadeGravity = 1180.0f;
 constexpr float kCascadeRestitution = 0.78f;
 constexpr float kCascadeSpawnStep = 0.105f;
@@ -176,7 +185,7 @@ bool stepPosSpring(nuski::ui::Spring2D& solver, double& elapsed, double dt,
 }
 
 bool stepHoverPop(CardVisual& v, float dtF, bool reduced) noexcept {
-    const float target = (v.isHovered && v.isPlayable && !v.isDragged) ? 2.5f : 0.0f;
+    const float target = (v.isHovered && v.isPlayable && !v.isDragged) ? kHoverLiftPx : 0.0f;
     if (reduced || std::abs(v.hoverPop - target) < 0.04f) {
         v.hoverPop = target;
         return false;
@@ -221,7 +230,7 @@ CascadeCard buildCascadeCard(Card c, std::size_t idx, const std::array<CardVisua
     cc.vx = dir * speedX;
     cc.vy = -125.0f - static_cast<float>((idx * 61u) % 155u);
     cc.rot = 0.0f;
-    cc.vrot = dir * (0.65f + static_cast<float>(idx % 5u) * 0.28f);
+    cc.vrot = 0.0f;
     return cc;
 }
 
@@ -339,7 +348,7 @@ void CardAnimController::syncFromState(const GameState& state,
 void CardAnimController::triggerWiggle(std::uint8_t cardUid, float strength) {
     if (reducedMotion_ || cardUid >= kMaxCards || !visuals_[cardUid].present) return;
     auto& v = visuals_[cardUid];
-    v.wiggle = nuski::ui::SpringSolver(v.curWiggle, 0.0f, 520.0f * strength, kWiggleOmega, kWiggleDamping);
+    v.wiggle = nuski::ui::SpringSolver(v.curWiggle, 0.0f, 360.0f * strength, kWiggleOmega, kWiggleDamping);
     v.wiggleElapsed = 0.0;
 }
 
@@ -348,9 +357,9 @@ void CardAnimController::triggerHintPulse(std::uint8_t cardUid) {
     auto& v = visuals_[cardUid];
     v.isHinted = true;
     if (reducedMotion_) return;
-    v.elevation = nuski::ui::SpringSolver(v.curElev, v.isSelected ? 0.25f : 0.0f, 7.5f, kElevOmega, 0.55f);
+    v.elevation = nuski::ui::SpringSolver(v.curElev, v.isSelected ? 0.22f : 0.0f, 3.2f, kElevOmega, 0.76f);
     v.elevElapsed = 0.0;
-    triggerWiggle(cardUid, 0.65f);
+    triggerWiggle(cardUid, 0.35f);
 }
 
 void CardAnimController::startVictoryCascade(const GameState& state, float tableW, float tableH,
@@ -410,7 +419,9 @@ void CardAnimController::setDragOverride(const std::vector<std::uint8_t>& uids,
                                          const std::vector<nuski::gfx::Vec2>& positions,
                                          float velocityX) {
     const std::size_t count = std::min(uids.size(), positions.size());
-    const float tilt = reducedMotion_ ? 0.0f : std::clamp(velocityX * 0.00045f, -0.16f, 0.16f);
+    const float tilt = reducedMotion_
+                           ? 0.0f
+                           : std::clamp(velocityX * 0.00022f, -kMaxDragTiltRad, kMaxDragTiltRad);
     for (std::size_t i = 0; i < count; ++i) {
         const std::uint8_t uid = uids[i];
         if (uid >= kMaxCards || !visuals_[uid].present) continue;

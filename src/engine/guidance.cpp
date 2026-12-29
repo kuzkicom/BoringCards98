@@ -19,17 +19,17 @@ struct ManualEntry {
 };
 
 constexpr const char* kStandardControls =
-    "Mouse: Click/Drag cards to valid slots; Double-click auto-moves when legal. "
-    "Keys: H Supervisor Hint, Ctrl+Z Undo, Ctrl+Y Redo, F1 SOP Manual, Ctrl+Shift+B Boss Key.";
+    "Mouse: Click or drag cards to valid piles; double-click auto-moves when legal. "
+    "Keys: H Hint, Ctrl+Z Undo, Ctrl+Y Redo, F1 Rules, Ctrl+Shift+B Boss Key.";
 
 constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManuals{{
     // 0: KlondikeDraw1
-    {"Build all 4 Foundations from Ace to King in matching suit (+10 per deposit). Clearing all 52 cards approves Form 52-B.",
+    {"Build all 4 Foundations from Ace to King in matching suit (+10 per deposit). Clearing all 52 cards wins the deal.",
      "Standard rank order: A (low) < 2 < 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K (high). Alternating red/black on tableau.",
      "1) Move Aces to Foundations immediately. 2) Drag face-up cards or ordered runs onto alternating-color tableau cards one rank higher. 3) Click Stock to flip 1 card to Waste. 4) Auto-complete when all cards are face-up.",
      "Only Kings (or King-led runs) may occupy an empty tableau column. Recycle Waste back to Stock indefinitely at no penalty in Draw 1."},
     // 1: KlondikeDraw3
-    {"Build all 4 Foundations from Ace to King in matching suit. Same filing target as Draw 1 under stricter batch turnover.",
+    {"Build all 4 Foundations from Ace to King in matching suit. Same goal as Draw 1 with 3-card stock deals.",
      "Standard rank order: A (low) < 2 < 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K (high). Alternating red/black on tableau.",
      "1) Check Waste top card first. 2) Build alternating-color descending tableau columns to uncover hidden cards. 3) Click Stock to deal batches of 3 to Waste; only the rightmost Waste card is playable.",
      "Only Kings may fill empty columns. Plan Waste parity carefully because pulling a card shifts which cards appear on subsequent Stock cycles."},
@@ -49,7 +49,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
      "1) Prefer same-suit stacks over mixed-color temporary merges. 2) Uncover face-down cards early. 3) Click Stock only after checking for suit-preserving consolidations.",
      "Mixed-suit sequences block group dragging. Empty columns serve as temporary sorting hubs to re-separate Spades and Hearts."},
     // 5: Spider4Suit
-    {"Assemble 8 complete same-suit King-to-Ace runs across all 4 suits (double standard deck) for maximum clerical prestige.",
+    {"Assemble 8 complete same-suit King-to-Ace runs across all 4 suits (two standard decks).",
      "Descending order K down to A. Only same-suit descending runs may be dragged as a unit or cleared when reaching K-to-A.",
      "1) Expose buried cards aggressively. 2) Use empty columns to isolate single suits before building long runs. 3) Deal 10 cards from Stock when exhausted.",
      "Never bury a low card under an off-suit high card without a clear exit plan. Standard Stock rules require filling empty slots before redealing when possible."},
@@ -84,27 +84,27 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
      "1) Exhaust the 13-card Reserve pile as fast as possible (Reserve top refills empty tableau columns automatically). 2) Build Foundations when safe. 3) Click Stock (3-card draw) to cycle Waste.",
      "Empty tableau slots auto-fill from the Reserve until Reserve reaches 0, after which any card or run may occupy an open slot."},
     // 12: AcesUp
-    {"Discard 48 cards from the 4 tableau columns so that only the 4 Aces remain standing at procedure end.",
+    {"Discard 48 cards from the 4 tableau columns so that only the 4 Aces remain at the end of the deal.",
      "Ace is HIGH (A > K > Q > J > 10 > 9 > 8 > 7 > 6 > 5 > 4 > 3 > 2). Comparisons apply only between exposed top cards of the SAME suit.",
      "1) Click or discard any top card if another column's top card shares its suit and has higher rank. 2) Drag any top card into an empty column to uncover buried cards. 3) Click Stock to deal 4 more cards.",
      "Never discard a card if doing so loses your only chance to create an empty column—open columns let you tuck Aces away or expose high blockers."},
     // 13: ClockPatience
     {"Place all 48 non-King cards under their matching clock-hour piles (A=1..Q=12) before flipping the 4th King into the center (13th) pile.",
-     "Clock mapping: A=1 o'clock, 2..10=2..10, J=11, Q=12, K=Center. Zero player decisions; strictly mechanical clerical filing.",
+     "Clock mapping: A=1 o'clock, 2..10=2..10, J=11, Q=12, K=Center. Zero player decisions; strictly mechanical dealing.",
      "1) Flip the top face-down card in the active hour pile (starting at Center). 2) Tuck that card face-up beneath its matching hour pile. 3) Repeat from the destination pile's top face-down card.",
      "Win probability is exactly 1/13 (~7.7%) because you win if and only if the 4th King is the very last card uncovered. Watch briskly."},
     // 14: Concentration
     {"Locate and clear all 12 matching pairs across the 6x4 (24-card) face-down spatial grid using minimal flip attempts.",
      "Pairs match by exact rank AND matching color (e.g., Ace of Spades + Ace of Clubs, Queen of Hearts + Queen of Diamonds).",
      "1) Click a face-down grid slot to expose the first card. 2) Click a second slot to test for a match. 3) Matched pairs clear permanently; mismatches flip back down for retention.",
-     "Memorize positions row-by-row rather than clicking randomly. Fewer mismatch flips yield a higher archival efficiency score."},
+     "Memorize positions row-by-row rather than clicking randomly. Fewer mismatch flips yield a higher score."},
     // 15: FiftyTwoPickup
-    {"Retrieve all 52 scattered cards off the office floor and return every single item to the compliant neat stack.",
-     "Rank and suit carry zero mechanical weight; every scattered card has equal recovery priority (1/52 of total quota).",
-     "1) Click or drag any exposed card scattered on the floor to file it back into the recovery stack. 2) Repeat 52 times without sighing audibly.",
-     "Overlapping cards remain clickable once uncovered. Speed and minimal wasted clicks determine your final custodial rating."},
+    {"Retrieve all 52 scattered cards off the table and return every card to the neat stack.",
+     "Rank and suit carry zero mechanical weight; every scattered card has equal recovery priority (1/52 of the deck).",
+     "1) Click or drag any exposed scattered card to return it to the recovery stack. 2) Repeat 52 times.",
+     "Overlapping cards remain clickable once uncovered. Speed and minimal wasted clicks determine your final score."},
     // 16: Blackjack
-    {"Beat the Stoic Compliance Dealer's hand total without exceeding 21. Keep bankroll above zero to pass the audit.",
+    {"Beat the dealer's hand total without exceeding 21. Keep your bankroll above zero.",
      "2..10 = face value; J/Q/K = 10; Ace = 11 or 1 (whichever maximizes score without busting). Natural 21 pays 3:2.",
      "1) Review your 2-card total and the dealer's up-card. 2) Choose Hit (+1 card), Stand (hold total), or Double (when eligible). 3) Dealer draws to 17 automatically and settles bets.",
      "Dealer stands on 17. Avoid hitting hard 17+; favor standing on 12-16 against dealer 2-6 bust cards when doubling is unavailable."},
@@ -149,7 +149,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
      "1) Draw Phase: take the top Stock card or top Discard card. 2) Optional: Knock (deadwood <= 10) or Declare Gin (deadwood == 0). 3) Discard Phase: place 1 card onto Discard.",
      "Undercut: if you Knock and the opponent's deadwood (even after laying off) is <= yours, they gain a +25 bonus. Gin adds +25 and prevents layoffs."},
     // 25: CrazyEights
-    {"Empty your hand before all 3 office colleagues by matching the top Discard's suit or rank, or by filing a wild 8.",
+    {"Empty your hand before all 3 other players by matching the top Discard's suit or rank, or by playing a wild 8.",
      "Card ranks carry nominal face order; all 8s are WILD regardless of suit and let you nominate the next active suit.",
      "1) Play any card matching the active suit OR the Discard top's rank, OR play any 8. 2) If you play an 8, click one of the 4 suit nomination buttons. 3) Otherwise draw from Stock or pass.",
      "Save wild 8s to escape dead suits or block a colleague down to 1 card. Discard cards in your longest suit first to retain flexibility."},
@@ -239,9 +239,9 @@ constexpr std::array<const char*, static_cast<std::size_t>(GameId::Count)> kRule
     "Single-card moves only | Tableau: SAME-suit desc | Any card fills empty slot",
     "Foundations wrap up from base rank | Reserve refills empty tableau slots",
     "Ace HIGH | Discard top card beaten by higher same-suit top | Goal: 4 Aces",
-    "Zero-decision filing: A=1..Q=12, K=Center | Finish before 4th King",
+    "Zero-decision dealing: A=1..Q=12, K=Center | Finish before 4th King",
     "Match pairs sharing exact rank AND color across the grid",
-    "Click or drag scattered cards back into the compliant recovery stack",
+    "Click or drag scattered cards back into the neat stack",
     "Target <= 21 | J/Q/K=10, A=1/11 | Dealer stands on 17",
     "Toggle Hold on keepers | Draw once | Jacks or Better pays",
     "A=1, 2-9 face, 10/J/Q/K=0 | Modulo-10 total closest to 9 wins",
@@ -534,9 +534,9 @@ std::string primaryActionPrompt(const GameState& s) {
 }
 
 std::string directiveOutcome(const GameState& s) {
-    if (s.outcome == GameOutcome::Won) return "Procedure approved. Review tally or launch a new deal.";
-    if (s.outcome == GameOutcome::Lost) return "Procedure concluded short of quota. Press Ctrl+Z to undo or deal again.";
-    if (s.outcome == GameOutcome::Draw) return "Audit balanced (Draw). Launch a new deal when ready.";
+    if (s.outcome == GameOutcome::Won) return "Deal completed. Review your score or start a new deal.";
+    if (s.outcome == GameOutcome::Lost) return "Deal ended. Press Ctrl+Z to undo or start a new deal.";
+    if (s.outcome == GameOutcome::Draw) return "Deal ended in a draw. Start a new deal when ready.";
     return {};
 }
 
@@ -545,15 +545,15 @@ std::string directivePatience(const GameState& s, const MoveSummary& sum) {
     if (isAdjacentWasteGame(s.id)) return "Click an exposed card 1 rank above or below Waste, or draw from Stock.";
     if (s.id == GameId::AcesUp) return "Discard top cards beaten by a higher same-suit top, or click Stock to deal 4.";
     if (s.id == GameId::ClockPatience) return "Click the highlighted hour pile to tuck and flip the next card.";
-    if (sum.hasFoundationMove) return "Promote an available card to a Foundation, or build tableau columns.";
-    if (sum.transfers > 0) return "Drag a highlighted card to an open target, or press H for a Supervisor Hint.";
-    if (sum.hasStockClick) return "No immediate board builds. Click Stock to draw fresh inventory.";
-    return "Inspect highlighted piles or press Ctrl+Z to backtrack a blocked step.";
+    if (sum.hasFoundationMove) return "Move a card to a foundation or build alternating columns.";
+    if (sum.transfers > 0) return "Move a card to a valid pile, or press H for a Hint.";
+    if (sum.hasStockClick) return "No board moves available. Click Stock to draw.";
+    return "Check available piles or press Ctrl+Z to undo.";
 }
 
 std::string directiveSpatial(const GameState& s) {
-    if (s.id == GameId::Concentration) return "Flip two face-down grid slots to verify a rank-and-color matching pair.";
-    return "Click or drag scattered cards off the office floor into the recovery stack.";
+    if (s.id == GameId::Concentration) return "Flip two face-down grid slots to find a matching rank-and-color pair.";
+    return "Click or drag scattered cards back into the recovery stack.";
 }
 
 std::string directiveCasino(const GameState& s, const MoveSummary& sum) {
@@ -562,7 +562,7 @@ std::string directiveCasino(const GameState& s, const MoveSummary& sum) {
         return "Click cards to toggle Hold, then select 'Draw' to replace unheld slots.";
     }
     if (!primary.empty()) return "Phase: " + s.phaseLabel + ". Select '" + primary + "' or another enabled action.";
-    return "Select an enabled procedure button to advance the current hand.";
+    return "Select an enabled button to continue the current hand.";
 }
 
 std::string directiveSpecialPlay(const GameState& s) {
@@ -608,8 +608,8 @@ std::string directiveMeld(const GameState& s, const MoveSummary& sum) {
 
 std::string computeDirective(const GameState& s, const std::vector<Move>& legalMoves) {
     if (std::string done = directiveOutcome(s); !done.empty()) return done;
-    if (s.aiTurnPending) return "Colleague turn in progress. Awaiting opponent filing.";
-    if (legalMoves.empty()) return "No legal actions available. Press Ctrl+Z to undo or launch a new deal.";
+    if (s.aiTurnPending) return "Waiting for opponent turn to finish.";
+    if (legalMoves.empty()) return "No legal moves available. Press Ctrl+Z to undo or start a new deal.";
     const MoveSummary sum = summarizeMoves(s, legalMoves);
     switch (gameInfo(s.id).category) {
     case GameCategory::Patience: return directivePatience(s, sum);
@@ -641,32 +641,32 @@ std::string computeRuleReminder(const GameState& s) {
 }
 
 std::string explainDiscardReason(const GameState& s) {
-    if (s.id == GameId::Pyramid) return "reconciles a Base-13 clearance to expose higher pyramid rows.";
-    if (isAdjacentWasteGame(s.id)) return "clears an exposed card within +/-1 rank of the Waste baseline.";
-    if (s.id == GameId::AcesUp) return "eliminates a dominated card so only Aces remain.";
-    return "completes the required turn discard and maintains hand balance.";
+    if (s.id == GameId::Pyramid) return "clears a pair totaling 13 to uncover higher pyramid rows.";
+    if (isAdjacentWasteGame(s.id)) return "clears an exposed card within +/-1 rank of the Waste pile.";
+    if (s.id == GameId::AcesUp) return "discards a lower card of the same suit.";
+    return "completes the turn discard.";
 }
 
 std::string explainTableauReason(const Pile& dst) {
     return dst.cards.empty()
-               ? "utilizes an empty column to relieve congestion and unlock buried items."
-               : "builds a compliant descending sequence and exposes underlying cards.";
+               ? "uses an empty column to uncover buried cards."
+               : "builds a descending sequence and exposes covered cards.";
 }
 
 std::string explainTransferReason(const GameState& s, const Move& m) {
     const Pile* dst = safePile(s, m.dstPile);
-    if (!dst) return "satisfies the current procedure transfer criteria.";
+    if (!dst) return "makes a valid card transfer.";
     switch (dst->role) {
-    case PileRole::Foundation: return "advances Foundation collation and opens tableau workspace.";
-    case PileRole::FreeCell: return "parks a blocking card in a temporary buffer to uncover lower ranks.";
+    case PileRole::Foundation: return "builds the foundation suit sequence.";
+    case PileRole::FreeCell: return "parks a blocking card in an open buffer cell to uncover lower ranks.";
     case PileRole::Tableau: return explainTableauReason(*dst);
     case PileRole::TrickCenter:
-        return s.id == GameId::Durak ? "responds directly to the active table bout under trump/suit priority."
-                                     : "plays a valid card into the active trick or table comparison.";
-    case PileRole::Crib: return "allocates required crib inventory before the pegging phase.";
+        return s.id == GameId::Durak ? "responds to the active table bout under trump and suit rules."
+                                     : "plays a valid card to the active trick or table.";
+    case PileRole::Crib: return "places a card into the crib before pegging.";
     case PileRole::Discard:
     case PileRole::Waste: return explainDiscardReason(s);
-    default: return "advances the active procedure in compliance with current rules.";
+    default: return "makes a valid move under the current rules.";
     }
 }
 
@@ -677,7 +677,7 @@ ExplainedHint explainTransfer(const GameState& s, const Move& m) {
     const std::string target =
         dstTop ? ("onto " + cardDisplay(*dstTop)) : ("to " + pileDisplay(s, m.dstPile));
     const std::string headline = "Move " + cardTxt + " " + target;
-    const std::string reason = headline + " — " + explainTransferReason(s, m);
+    const std::string reason = headline + " - " + explainTransferReason(s, m);
     return {m, headline, reason};
 }
 
@@ -686,18 +686,18 @@ ExplainedHint explainClickPile(const GameState& s, const Move& m) {
     const std::string label = pileDisplay(s, m.srcPile);
     if (src && src->role == PileRole::Stock) {
         return {m, "Click " + label,
-                "Click " + label + " — draws fresh inventory when no priority tableau move is available."};
+                "Click " + label + " - draws from the stock when no priority tableau move is available."};
     }
     if (src && src->role == PileRole::ScatterFloor) {
         return {m, "Click " + label,
-                "Click " + label + " (" + moveCardDesc(s, m) + ") — recovers an unfiled card to the stack."};
+                "Click " + label + " (" + moveCardDesc(s, m) + ") - returns a scattered card to the stack."};
     }
     if (src && src->role == PileRole::GridCell) {
         return {m, "Flip " + label,
-                "Click " + label + " — reveals the slot to test for a matching rank-and-color pair."};
+                "Click " + label + " - reveals the slot to test for a matching rank-and-color pair."};
     }
     return {m, "Click " + label,
-            "Click " + label + " — " + whyForClickPile(s, m) + " to advance the current procedure."};
+            "Click " + label + " - " + whyForClickPile(s, m) + "."};
 }
 
 struct ActionReasonRule {
@@ -731,26 +731,26 @@ std::string actionReason(std::string_view label) {
     for (const auto& rule : kActionReasons) {
         if (containsCi(label, rule.needle)) return rule.reason;
     }
-    return "advances the active phase using the currently authorized control.";
+    return "advances the current phase.";
 }
 
 ExplainedHint explainAction(const GameState& s, const Move& m) {
     std::string label = findActionLabel(s, m.actionCode);
     if (label.empty()) label = "Action #" + std::to_string(m.actionCode);
     const std::string headline = "Select '" + label + "'";
-    return {m, headline, headline + " — " + actionReason(label)};
+    return {m, headline, headline + " - " + actionReason(label)};
 }
 
 ExplainedHint explainSelectCard(const GameState& s, const Move& m) {
     const std::string cardTxt = moveCardDesc(s, m);
     const std::string headline = "Select " + cardTxt;
     std::string why = "marks this card for the active phase action.";
-    if (s.id == GameId::VideoPoker) why = "toggles Hold status to preserve strong hand equity before the draw.";
-    else if (s.id == GameId::Hearts) why = "queues this card to pass to a colleague (shedding high penalty risks).";
-    else if (s.id == GameId::Cribbage) why = "earmarks this card for the 2-card Crib prior to pegging.";
-    else if (s.id == GameId::Pyramid) why = "targets an exposed card toward a Base-13 pair reconciliation.";
-    else if (isClimbingGame(s.id)) why = "stages this card as part of a legal climbing combination.";
-    return {m, headline, headline + " — " + why};
+    if (s.id == GameId::VideoPoker) why = "toggles Hold status to keep this card before the draw.";
+    else if (s.id == GameId::Hearts) why = "queues this card to pass to another player.";
+    else if (s.id == GameId::Cribbage) why = "marks this card for the 2-card Crib before pegging.";
+    else if (s.id == GameId::Pyramid) why = "selects an exposed card toward a pair totaling 13.";
+    else if (isClimbingGame(s.id)) why = "stages this card as part of a legal combination.";
+    return {m, headline, headline + " - " + why};
 }
 
 void recordPlayableCard(const GameState& state,

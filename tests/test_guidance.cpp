@@ -38,6 +38,15 @@ Pile makePile(PileRole role, std::string label, std::initializer_list<Card> card
     return p;
 }
 
+void assertNoJargon(std::string_view text) {
+    assert(!hasText(text, "Form 52-B"));
+    assert(!hasText(text, "PROC-"));
+    assert(!hasText(text, "Compliance"));
+    assert(!hasText(text, "Supervisor"));
+    assert(!hasText(text, "SOP Manual"));
+    assert(!hasText(text, "Department of Standardized Recreation"));
+}
+
 void assertCoreManualFields(GameId id) {
     const GameManual m = gameManual(id);
     assert(m.objective.size() >= 30);
@@ -48,6 +57,11 @@ void assertCoreManualFields(GameId id) {
     assert(hasText(m.controls, "Ctrl+Z"));
     assert(hasText(m.controls, "F1"));
     assert(hasText(m.controls, "Ctrl+Shift+B"));
+    assertNoJargon(m.objective);
+    assertNoJargon(m.cardRanking);
+    assertNoJargon(m.turnFlow);
+    assertNoJargon(m.specialRules);
+    assertNoJargon(m.controls);
 }
 
 void testManualSignatureFacts() {
@@ -269,7 +283,9 @@ void testHintEdgeCases() {
     assert(hStack && hasText(hStack->headline, "7H (+1 atop)") && hasText(hStack->headline, "8S"));
 
     const auto hStock = explainHint(s, Move{Move::Kind::ClickPile, 0, -1, -1, 0});
-    assert(hStock && hasText(hStock->headline, "Stock") && hasText(hStock->explanation, "inventory"));
+    assert(hStock && hasText(hStock->headline, "Stock") && hasText(hStock->explanation, "stock"));
+    assertNoJargon(hStock->headline);
+    assertNoJargon(hStock->explanation);
 
     const auto hUnknownAct = explainHint(s, Move{Move::Kind::Action, -1, -1, -1, 99});
     assert(hUnknownAct && hasText(hUnknownAct->headline, "Action #99"));
@@ -278,10 +294,14 @@ void testHintEdgeCases() {
     assert(hHidden && hasText(hHidden->headline, "face-down card") && !hasText(hHidden->headline, "10C"));
 
     s.outcome = GameOutcome::Won;
-    assert(hasText(computeGuidance(s, {}).activeDirective, "approved"));
+    const auto gWon = computeGuidance(s, {});
+    assert(hasText(gWon.activeDirective, "completed"));
+    assertNoJargon(gWon.activeDirective);
     s.outcome = GameOutcome::InProgress;
     s.aiTurnPending = true;
-    assert(hasText(computeGuidance(s, {}).activeDirective, "Colleague"));
+    const auto gAi = computeGuidance(s, {});
+    assert(hasText(gAi.activeDirective, "opponent"));
+    assertNoJargon(gAi.activeDirective);
 }
 
 } // namespace

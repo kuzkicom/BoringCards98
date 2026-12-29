@@ -134,9 +134,17 @@ int cribScoreFlushAndNobs(const std::array<Card, 4>& hand, Card starter, bool is
 
 bool isContiguousRunSuffix(std::span<const Card> seq, std::size_t len) noexcept {
     std::array<int, 8> ranks{};
+    if (len == 0u || len > ranks.size() || len > seq.size()) return false;
     const std::size_t start = seq.size() - len;
-    for (std::size_t i = 0; i < len; ++i) ranks[i] = seq[start + i].rankValue();
-    std::sort(ranks.begin(), ranks.begin() + static_cast<std::ptrdiff_t>(len));
+    for (std::size_t i = 0; i < len; ++i) {
+        const int v = seq[start + i].rankValue();
+        std::size_t pos = i;
+        while (pos > 0u && ranks[pos - 1u] > v) {
+            ranks[pos] = ranks[pos - 1u];
+            --pos;
+        }
+        ranks[pos] = v;
+    }
     for (std::size_t i = 1; i < len; ++i) {
         if (ranks[i] != ranks[i - 1] + 1) return false;
     }
@@ -263,7 +271,7 @@ void emitFinalOutcome(GameState& s, GameOutcome outcome, const std::string& labe
     s.actions.clear();
     if (outcome == GameOutcome::Won) {
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.score, note});
-        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.score, "Form 52-B"});
+        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.score, "Deal Complete"});
     } else if (outcome == GameOutcome::Lost) {
         ev.push_back({GameEventKind::Defeat, 255, -1, -1, 0.5f, s.score, note});
     } else {
@@ -1323,7 +1331,7 @@ void awardCribbagePoints(GameState& s, bool toPlayer, int pts, const std::string
     ev.push_back({GameEventKind::PegMoved, 255, -1, -1, toPlayer ? 0.3f : 0.7f, pts, reason});
     if (s.cribbage.playerScore >= 121) {
         emitFinalOutcome(s, GameOutcome::Won, "121 Reached",
-                         "Operator reached 121 on the peg ledger (" + reason + "). Form 52-B approved.", ev);
+                         "Operator reached 121 on the pegboard (" + reason + "). Game complete.", ev);
     } else if (s.cribbage.aiScore >= 121) {
         emitFinalOutcome(s, GameOutcome::Lost, "Colleague Reached 121",
                          "Brenda (Compliance) pegged 121 (" + reason + ").", ev);

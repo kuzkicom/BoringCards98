@@ -174,18 +174,18 @@ void checkSessionOutcome(GameState& s, int startBankroll, int targetBankroll, in
     if (s.bankroll >= targetBankroll) {
         s.outcome = GameOutcome::Won;
         s.phaseLabel = "Quota Satisfied";
-        s.statusNote += " Compliance reserve target achieved. Form 52-B approved.";
+        s.statusNote += " Target reserve achieved. Session complete.";
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
-        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.bankroll, "Form 52-B"});
+        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.bankroll, "Deal Complete"});
         return;
     }
     if (s.roundNumber < maxRounds) return;
     if (s.bankroll > startBankroll) {
         s.outcome = GameOutcome::Won;
         s.phaseLabel = "Audit Surplus";
-        s.statusNote += " 12-cycle audit concluded in surplus. Form 52-B approved.";
+        s.statusNote += " 12-round session concluded in surplus. Session complete.";
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
-        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.bankroll, "Form 52-B"});
+        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.bankroll, "Deal Complete"});
     } else if (s.bankroll < startBankroll) {
         s.outcome = GameOutcome::Lost;
         s.phaseLabel = "Audit Deficit";

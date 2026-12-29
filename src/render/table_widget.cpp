@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#if defined(__GNUC__) && !defined(__clang__)
+#if defined(__GNUC__)
 #pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wshadow"
+#if !defined(__clang__)
 #pragma GCC diagnostic ignored "-Woverloaded-virtual"
 #endif
-#include "render/table_widget.h"
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
 #endif
+#include "render/table_widget.h"
 
 #include "bc98/bakery.h"
 
 #include <nuski/ui/ui_context.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include <algorithm>
 #include <array>
@@ -28,8 +31,8 @@ namespace {
 
 constexpr int kNoActionCode = -1;
 constexpr int kAutoCompleteCode = -9999;
-constexpr float kBannerHeight = 32.0f;
-constexpr float kActionBtnH = 27.0f;
+constexpr float kBannerHeight = 28.0f;
+constexpr float kActionBtnH = 26.0f;
 constexpr float kActionGapX = 6.0f;
 constexpr float kActionGapY = 5.0f;
 constexpr float kActionBottomPad = 6.0f;
@@ -37,6 +40,17 @@ constexpr double kAiStepDelay = 0.42;
 constexpr double kAutoCompleteDelay = 0.075;
 constexpr double kDoubleClickWindow = 0.38;
 constexpr float kDragThresholdPx = 5.0f;
+
+constexpr nuski::Color kWin98Face{0xD4, 0xD0, 0xC8, 255};
+constexpr nuski::Color kWin98HoverFace{0xDC, 0xD8, 0xD0, 255};
+constexpr nuski::Color kWin98PressedFace{0xC8, 0xC4, 0xBC, 255};
+constexpr nuski::Color kWin98Silver{0xC0, 0xC0, 0xC0, 255};
+constexpr nuski::Color kWin98Light{0xFF, 0xFF, 0xFF, 255};
+constexpr nuski::Color kWin98Shadow{0x80, 0x80, 0x80, 255};
+constexpr nuski::Color kWin98DarkShadow{0x40, 0x40, 0x40, 255};
+constexpr nuski::Color kWin98Navy{0x00, 0x00, 0x80, 255};
+constexpr nuski::Color kWin98TooltipBg{0xFF, 0xFF, 0xE1, 255};
+constexpr nuski::Color kWin98Black{0x00, 0x00, 0x00, 255};
 
 float effectiveW(const nuski::gfx::RectF& b) noexcept {
     return b.width > 1.0f ? b.width : 1280.0f;
@@ -46,12 +60,14 @@ float effectiveH(const nuski::gfx::RectF& b) noexcept {
     return b.height > 1.0f ? b.height : 720.0f;
 }
 
-float easeBackOut(float t) noexcept {
-    const float clamped = std::clamp(t, 0.0f, 1.0f);
-    constexpr float c1 = 1.70158f;
-    constexpr float c3 = c1 + 1.0f;
-    const float u = clamped - 1.0f;
-    return 1.0f + c3 * u * u * u + c1 * u * u;
+float physicalCardCornerPx(float cardW, float scale) noexcept {
+    return std::round(4.5f * (cardW / 80.0f)) * scale;
+}
+
+bool isDarkFelt(FeltStyle felt) noexcept {
+    return felt == FeltStyle::RegulationGreen98 || felt == FeltStyle::Win98TealDesktop ||
+           felt == FeltStyle::OfficeCarpetBlueGray || felt == FeltStyle::FoldingTableSteel ||
+           felt == FeltStyle::AuditGreenBlotter;
 }
 
 nuski::gfx::RectF shiftRect(nuski::gfx::RectF r, float dx, float dy) noexcept {
@@ -455,49 +471,99 @@ bool scanSyncEvents(const std::vector<GameEvent>& events, CardAnimController& an
     return sawVictory;
 }
 
-void drawCalloutPill(nuski::gfx::Painter& p, nuski::ui::UiContext& c, float centerX, float topY,
-                     std::string_view text, nuski::Color bg, nuski::Color fg, nuski::Color border,
-                     float minX, float maxX) {
+void drawBevelRaised(nuski::gfx::Painter& p, nuski::ui::UiContext& c, nuski::gfx::RectF box,
+                     nuski::Color fillCol = kWin98Face) {
+    if (box.width <= 1.0f || box.height <= 1.0f) return;
+    c.fill(p, box, fillCol, 0.0f);
+    c.fill(p, {box.x, box.y, box.width - 1.0f, 1.0f}, kWin98Light);
+    c.fill(p, {box.x, box.y, 1.0f, box.height - 1.0f}, kWin98Light);
+    c.fill(p, {box.x, box.bottom() - 1.0f, box.width, 1.0f}, kWin98DarkShadow);
+    c.fill(p, {box.right() - 1.0f, box.y, 1.0f, box.height}, kWin98DarkShadow);
+    if (box.width > 3.0f && box.height > 3.0f) {
+        c.fill(p, {box.x + 1.0f, box.bottom() - 2.0f, box.width - 2.0f, 1.0f}, kWin98Shadow);
+        c.fill(p, {box.right() - 2.0f, box.y + 1.0f, 1.0f, box.height - 2.0f}, kWin98Shadow);
+    }
+}
+
+void drawBevelSunken(nuski::gfx::Painter& p, nuski::ui::UiContext& c, nuski::gfx::RectF box,
+                     nuski::Color fillCol = kWin98Face) {
+    if (box.width <= 1.0f || box.height <= 1.0f) return;
+    c.fill(p, box, fillCol, 0.0f);
+    c.fill(p, {box.x, box.y, box.width - 1.0f, 1.0f}, kWin98Shadow);
+    c.fill(p, {box.x, box.y, 1.0f, box.height - 1.0f}, kWin98Shadow);
+    c.fill(p, {box.x, box.bottom() - 1.0f, box.width, 1.0f}, kWin98Light);
+    c.fill(p, {box.right() - 1.0f, box.y, 1.0f, box.height}, kWin98Light);
+    if (box.width > 3.0f && box.height > 3.0f) {
+        c.fill(p, {box.x + 1.0f, box.y + 1.0f, box.width - 2.0f, 1.0f}, kWin98DarkShadow);
+        c.fill(p, {box.x + 1.0f, box.y + 1.0f, 1.0f, box.height - 2.0f}, kWin98DarkShadow);
+    }
+}
+
+void drawWin98StippleRect(nuski::gfx::Painter& p, nuski::ui::UiContext& c, nuski::gfx::RectF box,
+                          nuski::Color dotFg, nuski::Color dotBg) {
+    const auto phys = c.physical(box);
+    const float px = c.scale;
+    p.strokeRoundedRect(phys, {}, 1.0f * px, nuski::ui::UiContext::rgba(dotBg));
+    p.strokeDashedRect(phys, dotFg, 1.0f * px, 2.0f * px, 2.0f * px);
+}
+
+void drawWin98SquareOutline(nuski::gfx::Painter& p, nuski::ui::UiContext& c, nuski::gfx::RectF box,
+                            nuski::Color borderCol, float widthPx = 2.0f) {
+    const auto phys = c.physical(box);
+    const float px = c.scale;
+    p.strokeRoundedRect(expandRect(phys, 1.0f * px), {}, 1.0f * px, {255, 255, 255, 235});
+    p.strokeRoundedRect(phys, {}, widthPx * px, nuski::ui::UiContext::rgba(borderCol));
+}
+
+void drawWin98Tooltip(nuski::gfx::Painter& p, nuski::ui::UiContext& c, float centerX, float topY,
+                      std::string_view text, float minX, float maxX) {
     if (text.empty()) return;
-    const float fontSize = 11.5f;
-    const float textW = c.width(text, fontSize, 600);
-    const float pillW = std::min(std::max(44.0f, textW + 16.0f), std::max(60.0f, maxX - minX - 8.0f));
-    const float pillH = 20.0f;
-    const float x = std::clamp(centerX - pillW * 0.5f, minX + 4.0f, std::max(minX + 4.0f, maxX - pillW - 4.0f));
-    const nuski::gfx::RectF box{x, topY, pillW, pillH};
-    c.surface(p, box, bg, 10.0f, border, 1.0f);
-    c.text(p, {box.x + 6.0f, box.y + 1.0f, box.width - 12.0f, box.height - 2.0f},
-           text, fg, fontSize, true, true, 600);
+    constexpr float kFontSize = 11.0f;
+    const float textW = c.width(text, kFontSize, 400);
+    const float boxW = std::min(std::max(36.0f, std::ceil(textW) + 12.0f),
+                                std::max(48.0f, maxX - minX - 8.0f));
+    const float boxH = 19.0f;
+    const float x = std::round(std::clamp(centerX - boxW * 0.5f, minX + 4.0f,
+                                          std::max(minX + 4.0f, maxX - boxW - 4.0f)));
+    const nuski::gfx::RectF box{x, std::round(topY), boxW, boxH};
+    c.surface(p, box, kWin98TooltipBg, 0.0f, kWin98Black, 1.0f);
+    c.text(p, {box.x + 5.0f, box.y + 1.0f, box.width - 10.0f, box.height - 2.0f},
+           text, kWin98Black, kFontSize, true, true, 400);
 }
 
 nuski::Color win98ButtonFace(bool enabled, bool hovered, bool pressed) noexcept {
-    if (!enabled) return {196, 194, 188, 225};
-    if (pressed) return {194, 190, 182, 255};
-    if (hovered) return {236, 233, 222, 255};
-    return {216, 212, 204, 252};
+    if (!enabled) return kWin98Face;
+    if (pressed) return kWin98PressedFace;
+    if (hovered) return kWin98HoverFace;
+    return kWin98Face;
 }
 
-nuski::Color win98ButtonInk(bool enabled, bool primary) noexcept {
-    if (!enabled) return {116, 116, 112, 230};
-    return primary ? nuski::Color{16, 34, 74, 255} : nuski::Color{24, 26, 28, 255};
+nuski::Color win98ButtonInk(bool enabled) noexcept {
+    return enabled ? kWin98Black : nuski::Color{0x50, 0x50, 0x50, 255};
 }
 
 void paintWin98Button(nuski::gfx::Painter& p, nuski::ui::UiContext& c, nuski::gfx::RectF box,
                       std::string_view label, bool enabled, bool primary, bool hovered, bool pressed) {
-    const bool strong = primary && enabled;
-    const nuski::Color outer = strong ? nuski::Color{24, 48, 92, 255} : nuski::Color{44, 46, 48, 240};
-    c.surface(p, box, win98ButtonFace(enabled, hovered, pressed), 2.0f, outer, strong ? 1.5f : 1.0f);
+    const bool isDef = primary && enabled;
+    const nuski::Color face = win98ButtonFace(enabled, hovered, pressed);
+    nuski::gfx::RectF bevelBox = box;
+    if (isDef) {
+        c.surface(p, box, face, 0.0f, kWin98Black, 1.0f);
+        bevelBox = nuski::ui::inset(box, 1.0f, 1.0f);
+    }
+    if (pressed && enabled) {
+        drawBevelSunken(p, c, bevelBox, face);
+    } else {
+        drawBevelRaised(p, c, bevelBox, face);
+    }
+    if (isDef && box.width > 12.0f && box.height > 10.0f) {
+        const auto focusPhys = c.physical(nuski::ui::inset(box, 4.0f, 4.0f));
+        p.strokeDashedRect(focusPhys, kWin98Black, 1.0f * c.scale, 1.0f * c.scale, 1.0f * c.scale);
+    }
 
-    const nuski::Color hi = pressed ? nuski::Color{116, 114, 108, 255} : nuski::Color{252, 250, 246, 245};
-    const nuski::Color lo = pressed ? nuski::Color{248, 246, 240, 245} : nuski::Color{124, 120, 114, 255};
-    c.fill(p, {box.x + 1.5f, box.y + 1.5f, box.width - 3.0f, 1.0f}, hi);
-    c.fill(p, {box.x + 1.5f, box.y + 1.5f, 1.0f, box.height - 3.0f}, hi);
-    c.fill(p, {box.x + 1.5f, box.bottom() - 2.5f, box.width - 3.0f, 1.0f}, lo);
-    c.fill(p, {box.right() - 2.5f, box.y + 1.5f, 1.0f, box.height - 3.0f}, lo);
-
-    const float shift = pressed ? 1.0f : 0.0f;
-    c.text(p, {box.x + 8.0f + shift, box.y + 2.0f + shift, box.width - 16.0f, box.height - 4.0f},
-           label, win98ButtonInk(enabled, primary), 12.5f, true, true, primary ? 700 : 600);
+    const float shift = (pressed && enabled) ? 1.0f : 0.0f;
+    c.text(p, {box.x + 6.0f + shift, box.y + 2.0f + shift, box.width - 12.0f, box.height - 4.0f},
+           label, win98ButtonInk(enabled), 12.0f, true, true, 400);
 }
 
 nuski::gfx::Vec2 cribbageHolePos(nuski::gfx::RectF board, int score, bool isPlayer) noexcept {
@@ -518,20 +584,22 @@ nuski::gfx::Vec2 cribbageHolePos(nuski::gfx::RectF board, int score, bool isPlay
 
 void drawPegPin(nuski::gfx::Painter& p, nuski::ui::UiContext& c, nuski::gfx::Vec2 pt,
                 nuski::Color head, bool front) {
-    const float r = front ? 4.2f : 3.1f;
-    const nuski::gfx::RectF box{pt.x - r, pt.y - r, r * 2.0f, r * 2.0f};
-    c.fill(p, shiftRect(box, 1.0f, 1.5f), {0, 0, 0, 120}, r);
-    c.surface(p, box, head, r, {255, 255, 255, front ? std::uint8_t(220) : std::uint8_t(130)}, 1.0f);
+    const float sz = front ? 6.0f : 5.0f;
+    const float half = std::floor(sz * 0.5f);
+    const nuski::gfx::RectF box{std::round(pt.x - half), std::round(pt.y - half), sz, sz};
+    c.fill(p, shiftRect(box, 1.0f, 1.0f), {0, 0, 0, 140}, 0.0f);
+    c.surface(p, box, head, 0.0f, kWin98Black, 1.0f);
+    if (front) c.fill(p, {box.x + 1.0f, box.y + 1.0f, 1.0f, 1.0f}, kWin98Light, 0.0f);
 }
 
 std::string formatSeatStats(const GameState& s, int seat) {
-    std::string info = "Pts " + std::to_string(s.seatScores[static_cast<std::size_t>(seat)]);
+    std::string info = std::to_string(s.seatScores[static_cast<std::size_t>(seat)]) + " pts";
     if (s.seatBids[static_cast<std::size_t>(seat)] >= 0) {
-        info += " | Bid " + std::to_string(s.seatBids[static_cast<std::size_t>(seat)]);
+        info += "  Bid: " + std::to_string(s.seatBids[static_cast<std::size_t>(seat)]);
     }
     const auto cat = gameInfo(s.id).category;
     if (cat == GameCategory::TrickTaking || s.seatTricks[static_cast<std::size_t>(seat)] > 0) {
-        info += " | Trk " + std::to_string(s.seatTricks[static_cast<std::size_t>(seat)]);
+        info += "  Tricks: " + std::to_string(s.seatTricks[static_cast<std::size_t>(seat)]);
     }
     return info;
 }
@@ -555,7 +623,7 @@ nuski::gfx::RectF seatBadgeRect(const Pile& pile, nuski::gfx::RectF pBox, float 
     }
     x = std::clamp(x, 6.0f, std::max(6.0f, tableW - badgeW - 6.0f));
     y = std::clamp(y, kBannerHeight + 4.0f, std::max(kBannerHeight + 4.0f, tableH - badgeH - 6.0f));
-    return {x, y, badgeW, badgeH};
+    return {std::round(x), std::round(y), badgeW, badgeH};
 }
 
 void paintOneSeatBadge(nuski::gfx::Painter& p, nuski::ui::UiContext& c, const GameState& s,
@@ -567,21 +635,20 @@ void paintOneSeatBadge(nuski::gfx::Painter& p, nuski::ui::UiContext& c, const Ga
     const std::string& name = !pile.label.empty()
                                   ? pile.label
                                   : s.seatNames[static_cast<std::size_t>(pile.seat)];
-    auto localBox = seatBadgeRect(pile, pBound, 178.0f, 36.0f, w, h, bottomReserve);
+    auto localBox = seatBadgeRect(pile, pBound, 184.0f, 36.0f, w, h, bottomReserve);
     if (s.cribbage.visible && localBox.right() > w - 258.0f && localBox.y < 170.0f) {
         localBox.x = std::max(8.0f, w - 258.0f - localBox.width - 8.0f);
     }
     const auto box = shiftRect(localBox, tableBounds.x, tableBounds.y);
-    const nuski::Color bg = isTurn ? nuski::Color{246, 238, 206, 238} : nuski::Color{226, 224, 216, 216};
-    const nuski::Color border = isTurn ? nuski::Color{188, 134, 24, 245} : nuski::Color{62, 68, 74, 190};
-    const nuski::Color led = isTurn ? nuski::Color{46, 184, 72, 255} : nuski::Color{136, 140, 138, 190};
-
-    c.surface(p, box, bg, 4.0f, border, isTurn ? 1.6f : 1.0f);
-    c.fill(p, {box.x + 7.0f, box.y + 8.0f, 7.0f, 7.0f}, led, 3.5f);
-    c.text(p, {box.x + 18.0f, box.y + 3.0f, box.width - 24.0f, 16.0f},
-           name, {20, 26, 32, 255}, 11.0f, false, true, 700);
-    c.text(p, {box.x + 18.0f, box.y + 18.0f, box.width - 24.0f, 15.0f},
-           formatSeatStats(s, pile.seat), {64, 72, 80, 245}, 10.2f, false, true, 500);
+    drawBevelRaised(p, c, box, kWin98Face);
+    if (isTurn) {
+        c.fill(p, nuski::ui::inset(box, 2.0f, 2.0f), kWin98Navy, 0.0f);
+    }
+    const nuski::Color fg = isTurn ? kWin98Light : kWin98Black;
+    c.text(p, {box.x + 7.0f, box.y + 3.0f, box.width - 14.0f, 15.0f},
+           name, fg, 11.0f, false, true, 700);
+    c.text(p, {box.x + 7.0f, box.y + 18.0f, box.width - 14.0f, 15.0f},
+           formatSeatStats(s, pile.seat), fg, 10.5f, false, true, 400);
 }
 
 bool shouldShowPileLabel(GameId id, const Pile& pile) noexcept {
@@ -589,82 +656,113 @@ bool shouldShowPileLabel(GameId id, const Pile& pile) noexcept {
     return pile.role != PileRole::Tableau || id == GameId::ClockPatience;
 }
 
+void drawRotatedNavyOutline(nuski::gfx::Painter& p, nuski::gfx::RectF physRect, float pxScale, float rot) {
+    p.drawRoundedRectRotated(expandRect(physRect, 1.0f * pxScale), {},
+                             {0, 0, 0, 0}, 1.0f * pxScale, {255, 255, 255, 240}, rot);
+    p.drawRoundedRectRotated(expandRect(physRect, 3.0f * pxScale), {},
+                             {0, 0, 0, 0}, 2.0f * pxScale, {0, 0, 128, 255}, rot);
+}
+
+void drawPlayableCardTick(nuski::gfx::Painter& p, float cx, float cy, float drawW, float cardH,
+                          float pxScale, float rot) {
+    const float barW = std::max(18.0f, std::round(drawW * 0.44f)) * pxScale;
+    const float barH = 2.0f * pxScale;
+    const float dist = (cardH * 0.5f + 3.5f) * pxScale;
+    const float sn = std::sin(rot);
+    const float cs = std::cos(rot);
+    const float bx = cx * pxScale - sn * dist;
+    const float by = cy * pxScale + cs * dist;
+    const nuski::gfx::RectF barRect{bx - barW * 0.5f, by - barH * 0.5f, barW, barH};
+    p.fillRoundedRectRotated(expandRect(barRect, 1.0f * pxScale), {}, {0x80, 0x80, 0x80, 230}, rot);
+    p.fillRoundedRectRotated(barRect, {}, {0xC0, 0xC0, 0xC0, 255}, rot);
+}
+
 void paintCardOutlineOverlay(nuski::gfx::Painter& p, nuski::ui::UiContext& c, const CardVisual& v,
-                             nuski::gfx::RectF physRect, float cx, float cy, float cardH,
-                             bool stackSelected, bool isVideoPoker, bool guidedMode, float pulsePhase) {
-    const float s = c.scale;
+                             nuski::gfx::RectF physRect, float cx, float cy, float drawW, float cardH,
+                             bool stackSelected, bool isVideoPoker, bool guidedMode) {
+    const float pxScale = c.scale;
     if (v.isSelected || stackSelected) {
-        p.drawRoundedRectRotated(expandRect(physRect, 1.5f * s),
-                                 nuski::gfx::CornerRadii::uniform(9.5f * s),
-                                 {0, 0, 0, 0}, 2.5f * s, {56, 216, 248, 245}, v.curRot);
+        drawRotatedNavyOutline(p, physRect, pxScale, v.curRot);
         if (v.isSelected && isVideoPoker) {
-            const nuski::gfx::RectF holdBox{cx - 22.0f, cy - cardH * 0.5f - 10.0f, 44.0f, 17.0f};
-            c.surface(p, holdBox, {188, 34, 34, 248}, 3.0f, {252, 232, 168, 245}, 1.0f);
-            c.text(p, holdBox, "HELD", {255, 250, 238, 255}, 10.5f, true, false, 700);
+            const nuski::gfx::RectF holdBox{std::round(cx - 23.0f),
+                                            std::round(cy - cardH * 0.5f - 11.0f), 46.0f, 18.0f};
+            drawBevelRaised(p, c, holdBox, kWin98Face);
+            c.outline(p, nuski::ui::inset(holdBox, 2.0f, 2.0f), kWin98Navy, 0.0f, 1.0f);
+            c.text(p, holdBox, "HOLD", kWin98Navy, 10.5f, true, false, 700);
         }
         return;
     }
     if (v.isHinted) {
-        p.drawRoundedRectRotated(expandRect(physRect, 2.0f * s),
-                                 nuski::gfx::CornerRadii::uniform(10.0f * s),
-                                 {0, 0, 0, 0}, 2.8f * s, {255, 198, 48, 250}, v.curRot);
+        drawRotatedNavyOutline(p, physRect, pxScale, v.curRot);
         return;
     }
     if (guidedMode && v.isPlayable && !v.isDragged) {
-        const auto alpha = static_cast<std::uint8_t>(112.0f + 56.0f * std::sin(pulsePhase));
-        p.drawRoundedRectRotated(expandRect(physRect, 1.2f * s),
-                                 nuski::gfx::CornerRadii::uniform(9.0f * s),
-                                 {0, 0, 0, 0}, 1.8f * s, {240, 208, 108, alpha}, v.curRot);
+        drawPlayableCardTick(p, cx, cy, drawW, cardH, pxScale, v.curRot);
     }
 }
 
-void strokeDashedPileHighlight(nuski::gfx::Painter& p, nuski::ui::UiContext& c,
-                               const GameState& s,
-                               const std::vector<nuski::gfx::RectF>& pileBounds,
-                               const std::vector<std::vector<nuski::gfx::Vec2>>& pilePos,
-                               int pIdx, float cardW, float cardH,
-                               nuski::gfx::RectF tableBounds, nuski::Color col) {
-    if (pIdx < 0 || pIdx >= static_cast<int>(pileBounds.size())) return;
+nuski::gfx::RectF pileHighlightRect(const GameState& s,
+                                    const std::vector<nuski::gfx::RectF>& pileBounds,
+                                    const std::vector<std::vector<nuski::gfx::Vec2>>& pilePos,
+                                    int pIdx, float cardW, float cardH,
+                                    nuski::gfx::RectF tableBounds) noexcept {
+    if (pIdx < 0 || pIdx >= static_cast<int>(pileBounds.size())) return {};
     const auto u = static_cast<std::size_t>(pIdx);
     const auto box = shiftRect(pileLandingRect(s.piles[u], pileBounds[u], pilePos[u], cardW, cardH),
                                tableBounds.x, tableBounds.y);
-    p.strokeDashedRoundedRect(c.physical(expandRect(box, 4.0f)),
-                              nuski::gfx::CornerRadii::uniform(10.0f * c.scale),
-                              col, 2.5f * c.scale, 9.0f * c.scale, 5.0f * c.scale);
+    return expandRect(box, 3.0f);
 }
 
-void paintVictoryRubberStamp(nuski::gfx::Painter& p, nuski::ui::UiContext& c,
-                             nuski::gfx::RectF bounds, float prog) {
+nuski::gfx::RectF victoryDialogRect(nuski::gfx::RectF bounds) noexcept {
+    const float dlgW = std::min(std::max(280.0f, bounds.width - 24.0f), 420.0f);
+    const float dlgH = 152.0f;
+    return {std::round(bounds.x + (bounds.width - dlgW) * 0.5f),
+            std::round(bounds.y + (bounds.height - dlgH) * 0.5f), dlgW, dlgH};
+}
+
+nuski::gfx::RectF victoryOkButtonRect(nuski::gfx::RectF dlg) noexcept {
+    return {std::round(dlg.x + (dlg.width - 78.0f) * 0.5f), dlg.y + 114.0f, 78.0f, 25.0f};
+}
+
+nuski::gfx::RectF victoryCloseButtonRect(nuski::gfx::RectF dlg) noexcept {
+    return {dlg.right() - 21.0f, dlg.y + 5.0f, 16.0f, 16.0f};
+}
+
+void paintVictoryNoticeDialog(nuski::gfx::Painter& p, nuski::ui::UiContext& c,
+                              nuski::gfx::RectF bounds, int moves, int score, float prog) {
     if (prog <= 0.01f) return;
-    const float s = c.scale;
-    const float eased = easeBackOut(prog);
-    const float slamScale = std::max(0.75f, 1.85f - 0.85f * eased);
-    const auto alpha = static_cast<std::uint8_t>(std::clamp(prog * 2.2f, 0.0f, 1.0f) * 244.0f);
-    const float stampW = std::min(bounds.width * 0.82f, 564.0f) * slamScale;
-    const float stampH = 114.0f * slamScale;
-    const float cx = bounds.x + bounds.width * 0.5f;
-    const float cy = bounds.y + bounds.height * 0.50f;
-    const nuski::gfx::RectF outerLog{cx - stampW * 0.5f, cy - stampH * 0.5f, stampW, stampH};
-    const nuski::gfx::RectF innerLog = nuski::ui::inset(outerLog, 7.0f * slamScale, 7.0f * slamScale);
-    constexpr float kStampRot = -0.078f;
+    const auto dlg = victoryDialogRect(bounds);
+    const float px = c.scale;
+    p.drawShadow(c.physical(dlg), {}, {3.0f * px, 3.0f * px}, 4.0f * px, {0, 0, 0, 90});
+    drawBevelRaised(p, c, dlg, kWin98Face);
 
-    p.drawShadowRotated(c.physical(outerLog), nuski::gfx::CornerRadii::uniform(6.0f * s),
-                        {3.0f * s, 4.0f * s}, 8.0f * s,
-                        {0, 0, 0, static_cast<std::uint8_t>(alpha / 3u)}, kStampRot);
-    p.fillRoundedRectRotated(c.physical(outerLog), nuski::gfx::CornerRadii::uniform(6.0f * s),
-                             {246, 239, 224, static_cast<std::uint8_t>((alpha * 228u) / 244u)}, kStampRot);
-    p.drawRoundedRectRotated(c.physical(outerLog), nuski::gfx::CornerRadii::uniform(6.0f * s),
-                             {0, 0, 0, 0}, 4.2f * s, {168, 24, 28, alpha}, kStampRot);
-    p.drawRoundedRectRotated(c.physical(innerLog), nuski::gfx::CornerRadii::uniform(3.5f * s),
-                             {0, 0, 0, 0}, 1.8f * s, {168, 24, 28, alpha}, kStampRot);
+    const nuski::gfx::RectF titleBar{dlg.x + 3.0f, dlg.y + 3.0f, dlg.width - 6.0f, 20.0f};
+    c.fill(p, titleBar, kWin98Navy, 0.0f);
+    c.text(p, {titleBar.x + 6.0f, titleBar.y + 1.0f, titleBar.width - 28.0f, 18.0f},
+           "BoringCards 98", kWin98Light, 12.0f, false, true, 700);
 
-    const nuski::Color crimson{158, 20, 24, alpha};
-    c.text(p, {cx - stampW * 0.42f, cy - 34.0f, stampW * 0.84f, 16.0f},
-           "DEPT. OF RECREATIONAL COMPLIANCE // AUDIT DIVISION 98", crimson, 10.5f, true, true, 700);
-    c.text(p, {cx - stampW * 0.45f, cy - 13.0f, stampW * 0.90f, 26.0f},
-           "FORM 52-B: PROCEDURE SATISFACTORILY CONCLUDED", crimson, 15.5f, true, true, 700);
-    c.text(p, {cx - stampW * 0.42f, cy + 16.0f, stampW * 0.84f, 16.0f},
-           "FILED IN PERMANENT RECORD // RETURN TO ASSIGNED WORKSTATION", crimson, 10.0f, true, true, 600);
+    const auto closeBtn = victoryCloseButtonRect(dlg);
+    drawBevelRaised(p, c, closeBtn, kWin98Face);
+    p.drawCapsule({(closeBtn.x + 4.5f) * px, (closeBtn.y + 4.5f) * px},
+                  {(closeBtn.right() - 5.5f) * px, (closeBtn.bottom() - 5.5f) * px},
+                  0.75f * px, {0, 0, 0, 255});
+    p.drawCapsule({(closeBtn.right() - 5.5f) * px, (closeBtn.y + 4.5f) * px},
+                  {(closeBtn.x + 4.5f) * px, (closeBtn.bottom() - 5.5f) * px},
+                  0.75f * px, {0, 0, 0, 255});
+
+    c.text(p, {dlg.x + 16.0f, dlg.y + 32.0f, dlg.width - 32.0f, 18.0f},
+           "Deal completed.", kWin98Black, 12.5f, false, true, 700);
+    const std::string statsLine = "Moves: " + std::to_string(moves) +
+                                  "   Score: " + std::to_string(score);
+    c.text(p, {dlg.x + 16.0f, dlg.y + 54.0f, dlg.width - 32.0f, 18.0f},
+           statsLine, kWin98Black, 12.0f, false, true, 400);
+    c.text(p, {dlg.x + 16.0f, dlg.y + 76.0f, dlg.width - 32.0f, 18.0f},
+           "Press F2 for a new deal, or use Reports -> Save Report (PDF).",
+           kWin98Black, 11.5f, false, true, 400);
+
+    c.fill(p, {dlg.x + 10.0f, dlg.y + 104.0f, dlg.width - 20.0f, 1.0f}, kWin98Shadow);
+    c.fill(p, {dlg.x + 10.0f, dlg.y + 105.0f, dlg.width - 20.0f, 1.0f}, kWin98Light);
+    paintWin98Button(p, c, victoryOkButtonRect(dlg), "OK", true, true, false, false);
 }
 
 std::vector<nuski::gfx::Vec2> buildDraggedStackPositions(
@@ -713,7 +811,7 @@ void emitInvalidNotice(const std::function<void(const std::vector<GameEvent>&)>&
                        std::uint8_t uid, int pileIdx) {
     if (!cb) return;
     cb({{GameEventKind::InvalidAction, uid, pileIdx, -1, 0.5f, 0,
-         "Notice: Item has no compliant move in current phase."}});
+         "That card cannot be moved right now."}});
 }
 
 const CardVisual* topCardAtPoint(const std::array<CardVisual, CardAnimController::kMaxCards>& visuals,
@@ -909,27 +1007,36 @@ std::array<bool, 64> buildPlayablePileMask(bool guided, const std::vector<int>& 
 }
 
 void paintOnePileSlot(nuski::gfx::Painter& p, nuski::ui::UiContext& c, GameId gameId,
-                      const Pile& pile, nuski::gfx::RectF slotBox,
+                      FeltStyle feltStyle, const Pile& pile, nuski::gfx::RectF slotBox,
                       const std::array<std::optional<nuski::gfx::AtlasRegion>, 5>& slotRegions,
-                      bool playableEmpty, float pulsePhase) {
+                      bool playableEmpty) {
+    const bool darkFelt = isDarkFelt(feltStyle);
     const std::uint8_t variant = slotVariantForPile(gameId, pile);
-    if (pile.cards.empty() && slotRegions[variant]) {
-        nuski::gfx::SpriteOptions opts{};
-        opts.tint = {255, 255, 255, 215};
-        opts.flags = nuski::gfx::Bilinear;
-        opts.cornerRadius = 8.0f * c.scale;
-        p.drawSpriteEx(c.physical(slotBox), *slotRegions[variant], opts);
+    if (pile.cards.empty()) {
+        if (slotRegions[variant]) {
+            nuski::gfx::SpriteOptions opts{};
+            opts.tint = darkFelt ? nuski::gfx::Rgba8{255, 255, 255, 210}
+                                 : nuski::gfx::Rgba8{28, 32, 36, 175};
+            opts.flags = nuski::gfx::Bilinear;
+            opts.cornerRadius = physicalCardCornerPx(slotBox.width, c.scale);
+            p.drawSpriteEx(c.physical(slotBox), *slotRegions[variant], opts);
+        }
+        const nuski::Color slotBorder = darkFelt ? nuski::Color{232, 236, 232, 96}
+                                                 : nuski::Color{40, 44, 48, 112};
+        c.outline(p, slotBox, slotBorder, 4.0f, 1.0f);
     }
     if (playableEmpty && pile.cards.empty()) {
-        const auto pulseAlpha = static_cast<std::uint8_t>(140.0f + 55.0f * std::sin(pulsePhase));
-        p.strokeDashedRoundedRect(c.physical(expandRect(slotBox, 2.0f)),
-                                  nuski::gfx::CornerRadii::uniform(9.0f * c.scale),
-                                  nuski::Color{242, 212, 116, pulseAlpha},
-                                  2.0f * c.scale, 7.0f * c.scale, 5.0f * c.scale);
+        const float barW = std::max(18.0f, std::round(slotBox.width * 0.44f));
+        const nuski::gfx::RectF bar{std::round(slotBox.x + (slotBox.width - barW) * 0.5f),
+                                    std::round(slotBox.bottom() + 2.5f), barW, 2.0f};
+        c.fill(p, expandRect(bar, 1.0f), kWin98Shadow, 0.0f);
+        c.fill(p, bar, kWin98Silver, 0.0f);
     }
     if (shouldShowPileLabel(gameId, pile)) {
+        const nuski::Color labelFg = darkFelt ? nuski::Color{245, 246, 244, 245}
+                                              : nuski::Color{12, 14, 16, 245};
         c.text(p, {slotBox.x - 14.0f, slotBox.y - 16.0f, slotBox.width + 28.0f, 14.0f},
-               pile.label, {236, 240, 236, 200}, 10.5f, true, true, 600);
+               pile.label, labelFg, 10.5f, true, true, 600);
     }
 }
 
@@ -956,27 +1063,95 @@ void paintHoverDestinationTips(nuski::gfx::Painter& p, nuski::ui::UiContext& c,
         const auto winSlot = shiftRect(pileLandingRect(s.piles[idx], pileBounds[idx],
                                                        pilePos[idx], cardW, cardH),
                                        bounds.x, bounds.y);
-        p.strokeDashedRoundedRect(c.physical(expandRect(winSlot, 3.0f)),
-                                  nuski::gfx::CornerRadii::uniform(10.0f * c.scale),
-                                  nuski::Color{132, 242, 168, 240},
-                                  2.2f * c.scale, 8.0f * c.scale, 5.0f * c.scale);
-        drawCalloutPill(p, c, winSlot.x + winSlot.width * 0.5f, winSlot.y - 23.0f,
-                        tip.shortWhy, {20, 44, 32, 238}, {182, 250, 204, 255},
-                        {116, 224, 152, 220}, bounds.x, bounds.right());
+        drawWin98StippleRect(p, c, expandRect(winSlot, 2.0f), kWin98Black, kWin98Light);
+        drawWin98Tooltip(p, c, winSlot.x + winSlot.width * 0.5f, winSlot.y - 22.0f,
+                         tip.shortWhy, bounds.x, bounds.right());
     }
+}
+
+std::string formatHintTooltipText(const ExplainedHint& hint) {
+    std::string body = hint.headline;
+    if (!hint.explanation.empty() && hint.explanation != hint.headline) {
+        if (hint.explanation.rfind(hint.headline, 0) == 0) {
+            body = hint.explanation;
+        } else {
+            body = body.empty() ? hint.explanation : (body + " \xE2\x80\x94 " + hint.explanation);
+        }
+    }
+    if (body.rfind("Hint:", 0) == 0) return body;
+    return "Hint: " + body;
 }
 
 void paintHintCalloutCard(nuski::gfx::Painter& p, nuski::ui::UiContext& c,
                           const ExplainedHint& hint, float bottomReserve, nuski::gfx::RectF bounds) {
-    const float cardW = std::min(bounds.width - 28.0f, 540.0f);
-    const nuski::gfx::RectF box{bounds.x + (bounds.width - cardW) * 0.5f,
-                                bounds.bottom() - bottomReserve - 54.0f, cardW, 50.0f};
-    c.shadow(p, box, 6.0f, nuski::ui::Elevation::Menu);
-    c.surface(p, box, {250, 245, 224, 246}, 6.0f, {168, 128, 34, 240}, 1.5f);
-    c.text(p, {box.x + 12.0f, box.y + 5.0f, box.width - 24.0f, 18.0f},
-           "SUPERVISOR HINT: " + hint.headline, {84, 52, 8, 255}, 12.0f, false, true, 700);
-    c.text(p, {box.x + 12.0f, box.y + 24.0f, box.width - 24.0f, 20.0f},
-           hint.explanation, {44, 42, 36, 245}, 11.5f, false, true, 500);
+    const std::string line = formatHintTooltipText(hint);
+    constexpr float kFontSize = 11.5f;
+    const float desiredW = std::ceil(c.width(line, kFontSize, 400)) + 20.0f;
+    const float boxW = std::clamp(desiredW, 180.0f, std::max(180.0f, bounds.width - 24.0f));
+    const float boxH = 24.0f;
+    const nuski::gfx::RectF box{std::round(bounds.x + (bounds.width - boxW) * 0.5f),
+                                std::round(bounds.bottom() - bottomReserve - boxH - 6.0f),
+                                boxW, boxH};
+    c.surface(p, box, kWin98TooltipBg, 0.0f, kWin98Black, 1.0f);
+    c.text(p, {box.x + 8.0f, box.y + 2.0f, box.width - 16.0f, box.height - 4.0f},
+           line, kWin98Black, kFontSize, false, true, 400);
+}
+
+void notifyFrame(const std::function<void()>& cb) {
+    if (cb) cb();
+}
+
+bool tryDismissVictoryOnPress(CardAnimController& anim, nuski::gfx::RectF bounds,
+                              float gx, float gy) noexcept {
+    if (!anim.cascadeActive()) return false;
+    const auto dlg = victoryDialogRect(bounds);
+    const bool hit = nuski::ui::contains(victoryOkButtonRect(dlg), gx, gy) ||
+                     nuski::ui::contains(victoryCloseButtonRect(dlg), gx, gy);
+    if (hit) anim.stopVictoryCascade();
+    return hit;
+}
+
+void paintCascadeTrails(nuski::gfx::Painter& p, const std::vector<TrailStamp>& stamps,
+                        const std::array<std::optional<nuski::gfx::AtlasRegion>, 108>& faces,
+                        nuski::gfx::RectF bounds, float cardW, float cardH,
+                        float pxScale, float cornerPx) {
+    const auto radii = nuski::gfx::CornerRadii::uniform(cornerPx);
+    for (const auto& st : stamps) {
+        const std::uint8_t uid = st.card.uid();
+        if (uid >= 108u || !faces[uid]) continue;
+        const nuski::gfx::RectF phys{
+            (bounds.x + st.x) * pxScale, (bounds.y + st.y) * pxScale, cardW * pxScale, cardH * pxScale};
+        nuski::gfx::SpriteOptions opts{};
+        opts.tint = {248, 247, 244, 248};
+        opts.flags = nuski::gfx::Bilinear;
+        opts.rotationRadians = st.rot;
+        opts.cornerRadius = cornerPx;
+        p.drawSpriteEx(phys, *faces[uid], opts);
+        p.drawRoundedRectRotated(phys, radii, {0, 0, 0, 0}, 1.0f * pxScale, {28, 32, 36, 175}, st.rot);
+    }
+}
+
+void paintCascadeLiveCards(nuski::gfx::Painter& p, const std::vector<CascadeCard>& cards,
+                           const std::array<std::optional<nuski::gfx::AtlasRegion>, 108>& faces,
+                           nuski::gfx::RectF bounds, float cardW, float cardH,
+                           float pxScale, float cornerPx) {
+    const auto radii = nuski::gfx::CornerRadii::uniform(cornerPx);
+    for (const auto& cc : cards) {
+        if (!cc.active) continue;
+        const std::uint8_t uid = cc.card.uid();
+        if (uid >= 108u || !faces[uid]) continue;
+        const nuski::gfx::RectF phys{
+            (bounds.x + cc.x) * pxScale, (bounds.y + cc.y) * pxScale, cardW * pxScale, cardH * pxScale};
+        p.drawShadowRotated(phys, radii, {2.0f * pxScale, 3.0f * pxScale}, 3.0f * pxScale,
+                            {0, 0, 0, 85}, cc.rot);
+        nuski::gfx::SpriteOptions opts{};
+        opts.tint = {255, 255, 255, 255};
+        opts.flags = nuski::gfx::Bilinear;
+        opts.rotationRadians = cc.rot;
+        opts.cornerRadius = cornerPx;
+        p.drawSpriteEx(phys, *faces[uid], opts);
+        p.drawRoundedRectRotated(phys, radii, {0, 0, 0, 0}, 1.0f * pxScale, {24, 28, 32, 200}, cc.rot);
+    }
 }
 
 } // namespace
@@ -984,7 +1159,7 @@ void paintHintCalloutCard(nuski::gfx::Painter& p, nuski::ui::UiContext& c,
 CardTableWidget::CardTableWidget()
     : Widget(nuski::ui::SemanticRole::Panel, "Card Table") {
     semanticId = "bc98.card_table";
-    accessibleName = "Card Procedure Table";
+    accessibleName = "Card Table";
     states.focusable = true;
     focusPolicy = nuski::ui::FocusPolicy::PointerAndKeyboard;
     focusVisual = nuski::ui::FocusVisual::Never;
@@ -1164,6 +1339,11 @@ bool CardTableWidget::onPointer(const nuski::window::PointerButtonEvent& e, nusk
     if (e.button != nuski::window::MouseButton::Left) return false;
 
     if (e.pressed) {
+        if (tryDismissVictoryOnPress(anim_, bounds, e.x, e.y)) {
+            requestFrame();
+            notifyFrame(onRequestFrame);
+            return true;
+        }
         clearHint();
         DragPressState ps{};
         const auto mv = processLeftPress(hitTestActionButton(lx, ly), hit.pileIndex, hit.cardIndex,
@@ -1178,8 +1358,7 @@ bool CardTableWidget::onPointer(const nuski::window::PointerButtonEvent& e, nusk
         dragGrabOffset_ = ps.grabOffset;
         dragUids_.clear();
         requestFrame();
-        if (mv) return tryApplyMove(*mv);
-        return true;
+        return mv.has_value() ? tryApplyMove(*mv) : true;
     }
 
     const bool wasDragging = dragging_;
@@ -1188,7 +1367,8 @@ bool CardTableWidget::onPointer(const nuski::window::PointerButtonEvent& e, nusk
     const bool isDbl = (!wasDragging) &
                        checkDoubleClick(e.clickCount, hit.pileIndex, hit.cardIndex, lastClickPile_,
                                         lastClickCardIdx_, clockSeconds_, lastClickTime_);
-    if (isDbl && tryDoubleClickAutoMove(hit.pileIndex, hit.cardIndex)) {
+    const bool autoMoved = isDbl ? tryDoubleClickAutoMove(hit.pileIndex, hit.cardIndex) : false;
+    if (autoMoved) {
         lastClickPile_ = -1;
         return true;
     }
@@ -1202,7 +1382,7 @@ bool CardTableWidget::onPointer(const nuski::window::PointerButtonEvent& e, nusk
 
     recomputeGuidance();
     requestFrame();
-    if (onRequestFrame) onRequestFrame();
+    notifyFrame(onRequestFrame);
     return true;
 }
 
@@ -1450,7 +1630,9 @@ bool CardTableWidget::tryDoubleClickAutoMove(int pileIdx, int cardIdx) {
 }
 
 void CardTableWidget::paintFeltAndVignette(nuski::gfx::Painter& p, nuski::ui::UiContext& c) {
-    const auto phys = c.physical(bounds);
+    const nuski::gfx::RectF playArea{bounds.x, bounds.y + kBannerHeight,
+                                     bounds.width, std::max(1.0f, bounds.height - kBannerHeight)};
+    const auto phys = c.physical(playArea);
     if (feltRegion_) {
         nuski::gfx::SpriteOptions opts{};
         opts.tint = {255, 255, 255, 255};
@@ -1459,40 +1641,47 @@ void CardTableWidget::paintFeltAndVignette(nuski::gfx::Painter& p, nuski::ui::Ui
         opts.tileHeight = static_cast<float>(CardMetrics::kFeltTileSize) * c.scale;
         p.drawSpriteEx(phys, *feltRegion_, opts);
     } else {
-        p.fillRoundedRect(phys, {}, {34, 96, 58, 255});
+        p.fillRoundedRect(phys, {}, {0, 128, 0, 255});
     }
 
-    const nuski::gfx::RectF warmPool{
-        phys.x + phys.width * 0.22f, phys.y + phys.height * 0.14f,
-        phys.width * 0.56f, phys.height * 0.50f};
-    p.drawShadow(warmPool, nuski::gfx::CornerRadii::uniform(96.0f * c.scale),
-                 {0.0f, 0.0f}, 76.0f * c.scale, {255, 250, 226, 22});
-    p.fillVerticalGradient({phys.x, phys.y, phys.width, phys.height * 0.13f},
-                           {}, {0, 0, 0, 46}, {0, 0, 0, 0});
-    p.fillVerticalGradient({phys.x, phys.bottom() - phys.height * 0.18f, phys.width, phys.height * 0.18f},
-                           {}, {0, 0, 0, 0}, {0, 0, 0, 58});
-    p.strokeRoundedRect(phys, {}, 1.0f * c.scale, {0, 0, 0, 76});
+    c.fill(p, {playArea.x, playArea.y, playArea.width, 1.0f}, kWin98Shadow);
+    c.fill(p, {playArea.x, playArea.y, 1.0f, playArea.height}, kWin98Shadow);
+    c.fill(p, {playArea.x + 1.0f, playArea.y + 1.0f, std::max(0.0f, playArea.width - 2.0f), 1.0f},
+           kWin98DarkShadow);
+    c.fill(p, {playArea.x + 1.0f, playArea.y + 1.0f, 1.0f, std::max(0.0f, playArea.height - 2.0f)},
+           kWin98DarkShadow);
+    c.fill(p, {playArea.x, playArea.bottom() - 1.0f, playArea.width, 1.0f}, kWin98Light);
+    c.fill(p, {playArea.right() - 1.0f, playArea.y, 1.0f, playArea.height}, kWin98Light);
 }
 
 void CardTableWidget::paintGuidanceBanner(nuski::gfx::Painter& p, nuski::ui::UiContext& c) {
-    const nuski::gfx::RectF strip{bounds.x + 6.0f, bounds.y + 4.0f, bounds.width - 12.0f, kBannerHeight - 4.0f};
-    c.surface(p, strip, {236, 233, 220, 232}, 3.0f, {58, 66, 72, 195}, 1.0f);
+    const nuski::gfx::RectF bar{bounds.x, bounds.y, bounds.width, kBannerHeight};
+    c.fill(p, bar, kWin98Face, 0.0f);
+    c.fill(p, {bar.x, bar.y, bar.width, 1.0f}, kWin98Shadow);
+    c.fill(p, {bar.x, bar.bottom() - 1.0f, bar.width, 1.0f}, kWin98Light);
 
-    const nuski::gfx::RectF badge{strip.x + 5.0f, strip.y + 5.0f, 42.0f, strip.height - 10.0f};
-    c.surface(p, badge, {30, 58, 96, 245}, 2.0f);
-    c.text(p, badge, "SOP", {245, 242, 232, 255}, 10.5f, true, false, 700);
+    const nuski::gfx::RectF well{bar.x + 4.0f, bar.y + 3.0f,
+                                 std::max(16.0f, bar.width - 8.0f), kBannerHeight - 6.0f};
+    c.fill(p, {well.x, well.y, well.width - 1.0f, 1.0f}, kWin98Shadow);
+    c.fill(p, {well.x, well.y, 1.0f, well.height - 1.0f}, kWin98Shadow);
+    c.fill(p, {well.x, well.bottom() - 1.0f, well.width, 1.0f}, kWin98Light);
+    c.fill(p, {well.right() - 1.0f, well.y, 1.0f, well.height}, kWin98Light);
 
     const float remW = guidance_.ruleReminder.empty()
                            ? 0.0f
-                           : std::min(strip.width * 0.44f, c.width(guidance_.ruleReminder, 11.5f, 500) + 16.0f);
-    const float dirX = badge.right() + 8.0f;
-    const float dirW = std::max(80.0f, strip.right() - remW - dirX - 10.0f);
-    c.text(p, {dirX, strip.y + 2.0f, dirW, strip.height - 4.0f},
-           guidance_.activeDirective, {20, 28, 36, 255}, 12.5f, false, true, 700);
+                           : std::min(well.width * 0.44f,
+                                      std::ceil(c.width(guidance_.ruleReminder, 11.5f, 400)) + 4.0f);
+    const float dirX = well.x + 7.0f;
+    const float dirW = std::max(60.0f, well.right() - remW - dirX - (remW > 0.0f ? 18.0f : 7.0f));
+    c.text(p, {dirX, well.y + 1.0f, dirW, well.height - 2.0f},
+           guidance_.activeDirective, kWin98Black, 12.5f, false, true, 400);
 
     if (remW > 0.0f) {
-        c.text(p, {strip.right() - remW - 6.0f, strip.y + 2.0f, remW, strip.height - 4.0f},
-               guidance_.ruleReminder, {72, 82, 92, 255}, 11.5f, false, true, 500);
+        const float divX = std::round(well.right() - remW - 11.0f);
+        c.fill(p, {divX, well.y + 2.0f, 1.0f, well.height - 4.0f}, kWin98Shadow);
+        c.fill(p, {divX + 1.0f, well.y + 2.0f, 1.0f, well.height - 4.0f}, kWin98Light);
+        c.text(p, {well.right() - remW - 6.0f, well.y + 1.0f, remW, well.height - 2.0f},
+               guidance_.ruleReminder, kWin98DarkShadow, 11.5f, false, true, 400);
     }
 }
 
@@ -1508,7 +1697,7 @@ void CardTableWidget::paintPileSlots(nuski::gfx::Painter& p, nuski::ui::UiContex
         const auto origin = pileOrigin(pile, cardW_, cardH_);
         const nuski::gfx::RectF slotBox{bounds.x + origin.x, bounds.y + origin.y, cardW_, cardH_};
         const bool playable = (i < 64u) && playablePiles[i];
-        paintOnePileSlot(p, c, s.id, pile, slotBox, slotRegions_, playable, anim_.pulsePhase());
+        paintOnePileSlot(p, c, s.id, feltStyle_, pile, slotBox, slotRegions_, playable);
     }
 }
 
@@ -1517,35 +1706,38 @@ void CardTableWidget::paintCribbageBoard(nuski::gfx::Painter& p, nuski::ui::UiCo
     const auto& cb = engine_->state().cribbage;
     const nuski::gfx::RectF board{bounds.right() - 252.0f, bounds.y + kBannerHeight + 10.0f, 240.0f, 124.0f};
 
-    c.shadow(p, board, 6.0f, nuski::ui::Elevation::Raised);
-    c.surface(p, board, {92, 62, 38, 248}, 6.0f, {42, 26, 14, 255}, 1.5f);
-    c.surface(p, nuski::ui::inset(board, 5.0f, 5.0f), {112, 78, 48, 255}, 4.0f, {168, 134, 92, 160}, 1.0f);
+    drawBevelRaised(p, c, board, kWin98Face);
 
-    c.text(p, {board.x + 10.0f, board.y + 8.0f, 148.0f, 15.0f},
-           "FORM CB-121 PEG LEDGER", {244, 232, 206, 245}, 10.5f, false, false, 700);
-    const std::string cnt = "CNT " + std::to_string(cb.runningCount) + "/31";
-    const nuski::gfx::RectF lcd{board.right() - 78.0f, board.y + 7.0f, 68.0f, 18.0f};
-    c.surface(p, lcd, {28, 38, 30, 250}, 2.0f, {164, 146, 108, 180}, 1.0f);
-    c.text(p, lcd, cnt, {168, 238, 174, 255}, 10.5f, true, false, 700);
+    const nuski::gfx::RectF headerBox{board.x + 5.0f, board.y + 5.0f, board.width - 10.0f, 20.0f};
+    drawBevelSunken(p, c, headerBox, kWin98Light);
+    const std::string hdrText = "Cribbage Board   Count: " + std::to_string(cb.runningCount) + "/31";
+    c.text(p, {headerBox.x + 6.0f, headerBox.y + 2.0f, headerBox.width - 12.0f, 16.0f},
+           hdrText, kWin98Black, 11.0f, false, true, 700);
 
     const std::string scoreLine = "You: " + std::to_string(cb.playerScore) +
-                                  "/121   Brenda: " + std::to_string(cb.aiScore) + "/121";
-    c.text(p, {board.x + 10.0f, board.y + 28.0f, board.width - 20.0f, 15.0f},
-           scoreLine, {236, 224, 198, 235}, 11.0f, false, true, 600);
+                                  "/121   Opponent: " + std::to_string(cb.aiScore) + "/121";
+    c.text(p, {board.x + 7.0f, board.y + 28.0f, board.width - 14.0f, 15.0f},
+           scoreLine, kWin98Black, 11.0f, false, true, 400);
 
-    for (int s = 1; s <= 120; ++s) {
-        const auto hp = cribbageHolePos(board, s, true);
-        const auto ha = cribbageHolePos(board, s, false);
-        c.fill(p, {hp.x - 1.0f, hp.y - 1.0f, 2.0f, 2.0f}, {32, 18, 10, 220}, 1.0f);
-        c.fill(p, {ha.x - 1.0f, ha.y - 1.0f, 2.0f, 2.0f}, {32, 18, 10, 220}, 1.0f);
+    const nuski::gfx::RectF walnutTrack{board.x + 5.0f, board.y + 46.0f, board.width - 10.0f, 73.0f};
+    drawBevelSunken(p, c, walnutTrack, {110, 78, 50, 255});
+
+    for (int hole = 1; hole <= 120; ++hole) {
+        const auto hp = cribbageHolePos(board, hole, true);
+        const auto ha = cribbageHolePos(board, hole, false);
+        c.fill(p, {std::round(hp.x - 1.0f), std::round(hp.y - 1.0f), 2.0f, 2.0f},
+               {32, 18, 10, 235}, 0.0f);
+        c.fill(p, {std::round(ha.x - 1.0f), std::round(ha.y - 1.0f), 2.0f, 2.0f},
+               {32, 18, 10, 235}, 0.0f);
     }
     const auto fin = cribbageHolePos(board, 121, true);
-    c.fill(p, {fin.x - 2.5f, fin.y - 2.5f, 5.0f, 5.0f}, {228, 198, 112, 240}, 2.5f);
+    c.fill(p, {std::round(fin.x - 2.0f), std::round(fin.y - 2.0f), 4.0f, 4.0f},
+           {208, 178, 96, 255}, 0.0f);
 
-    drawPegPin(p, c, cribbageHolePos(board, cb.playerPrev, true), {186, 52, 52, 235}, false);
-    drawPegPin(p, c, cribbageHolePos(board, cb.playerScore, true), {238, 76, 72, 255}, true);
-    drawPegPin(p, c, cribbageHolePos(board, cb.aiPrev, false), {56, 126, 178, 235}, false);
-    drawPegPin(p, c, cribbageHolePos(board, cb.aiScore, false), {88, 178, 242, 255}, true);
+    drawPegPin(p, c, cribbageHolePos(board, cb.playerPrev, true), {148, 36, 32, 255}, false);
+    drawPegPin(p, c, cribbageHolePos(board, cb.playerScore, true), {196, 44, 38, 255}, true);
+    drawPegPin(p, c, cribbageHolePos(board, cb.aiPrev, false), {24, 52, 124, 255}, false);
+    drawPegPin(p, c, cribbageHolePos(board, cb.aiScore, false), {36, 84, 172, 255}, true);
 }
 
 void CardTableWidget::paintCards(nuski::gfx::Painter& p, nuski::ui::UiContext& c) {
@@ -1564,39 +1756,40 @@ void CardTableWidget::paintCards(nuski::gfx::Painter& p, nuski::ui::UiContext& c
 }
 
 void CardTableWidget::paintSingleCard(nuski::gfx::Painter& p, nuski::ui::UiContext& c, const CardVisual& v) {
-    const float s = c.scale;
+    const float pxScale = c.scale;
     const bool peekThis = peekActive_ & (peekUid_ == v.card.uid()) & v.displayFaceUp;
     const float elev = std::clamp(computeCardEffectiveElev(v) + (peekThis ? 0.55f : 0.0f), 0.0f, 1.0f);
     const float cx = bounds.x + v.curX + v.curWiggle + cardW_ * 0.5f;
     const float cy = bounds.y + v.curY - v.hoverPop - elev * 4.0f + cardH_ * 0.5f;
     const float drawW = std::max(3.0f, cardW_ * v.scaleX);
     const nuski::gfx::RectF physRect{
-        (cx - drawW * 0.5f) * s, (cy - cardH_ * 0.5f) * s, drawW * s, cardH_ * s};
-    const auto cardRadii = nuski::gfx::CornerRadii::uniform(8.0f * s);
+        (cx - drawW * 0.5f) * pxScale, (cy - cardH_ * 0.5f) * pxScale, drawW * pxScale, cardH_ * pxScale};
+    const float cornerPx = physicalCardCornerPx(cardW_, pxScale);
+    const auto cardRadii = nuski::gfx::CornerRadii::uniform(cornerPx);
 
-    const nuski::gfx::Vec2 shadowOff{(2.0f + 9.0f * elev) * s, (3.0f + 12.0f * elev) * s};
-    const auto shadowAlpha = static_cast<std::uint8_t>(std::clamp(112.0f - 24.0f * elev, 48.0f, 140.0f));
-    p.drawShadowRotated(physRect, cardRadii, shadowOff, (3.0f + 9.0f * elev) * s,
+    const nuski::gfx::Vec2 shadowOff{(1.5f + 3.5f * elev) * pxScale, (2.0f + 5.0f * elev) * pxScale};
+    const auto shadowAlpha = static_cast<std::uint8_t>(std::round(75.0f + 40.0f * elev));
+    p.drawShadowRotated(physRect, cardRadii, shadowOff, (2.2f + 4.3f * elev) * pxScale,
                         {0, 0, 0, shadowAlpha}, v.curRot);
 
     const bool showFace = v.displayFaceUp & (v.card.uid() < 108u);
     const auto& regOpt = showFace ? faceRegions_[v.card.uid()] : backRegion_;
     if (regOpt) {
-        const auto ch = static_cast<std::uint8_t>(std::clamp(static_cast<int>(255.0f * (0.86f + 0.14f * v.scaleX)), 0, 255));
+        const auto ch = static_cast<std::uint8_t>(
+            std::clamp(static_cast<int>(255.0f * (0.88f + 0.12f * v.scaleX)), 0, 255));
         nuski::gfx::SpriteOptions opts{};
         opts.tint = {ch, ch, ch, 255};
         opts.flags = nuski::gfx::Bilinear;
         opts.rotationRadians = v.curRot;
-        opts.cornerRadius = 8.0f * s;
+        opts.cornerRadius = cornerPx;
         p.drawSpriteEx(physRect, *regOpt, opts);
     }
 
-    p.drawRoundedRectRotated(physRect, cardRadii, {0, 0, 0, 0}, 1.0f * s, {26, 30, 34, 180}, v.curRot);
+    p.drawRoundedRectRotated(physRect, cardRadii, {0, 0, 0, 0}, 1.0f * pxScale, {24, 28, 32, 200}, v.curRot);
 
     const bool stackSel = isCardInSelectedStack(v, selectedPile_, selectedCardIdx_);
     const bool isVp = (engine_ != nullptr) && (engine_->state().id == GameId::VideoPoker);
-    paintCardOutlineOverlay(p, c, v, physRect, cx, cy, cardH_, stackSel, isVp,
-                            guidedMode_, anim_.pulsePhase());
+    paintCardOutlineOverlay(p, c, v, physRect, cx, cy, drawW, cardH_, stackSel, isVp, guidedMode_);
 }
 
 void CardTableWidget::paintHoverTargetsAndHint(nuski::gfx::Painter& p, nuski::ui::UiContext& c) {
@@ -1610,17 +1803,18 @@ void CardTableWidget::paintHoverTargetsAndHint(nuski::gfx::Painter& p, nuski::ui
     if (!guidance_.activeHint.has_value()) return;
 
     const auto& hint = *guidance_.activeHint;
-    strokeDashedPileHighlight(p, c, s, pileBounds_, pileCardPositions_, hint.move.srcPile,
-                              cardW_, cardH_, bounds, {255, 208, 64, 248});
-    strokeDashedPileHighlight(p, c, s, pileBounds_, pileCardPositions_, hint.move.dstPile,
-                              cardW_, cardH_, bounds, {124, 238, 255, 248});
+    const auto srcBox = pileHighlightRect(s, pileBounds_, pileCardPositions_, hint.move.srcPile,
+                                          cardW_, cardH_, bounds);
+    if (!srcBox.empty()) drawWin98SquareOutline(p, c, srcBox, kWin98Navy, 2.0f);
+
+    const auto dstBox = pileHighlightRect(s, pileBounds_, pileCardPositions_, hint.move.dstPile,
+                                          cardW_, cardH_, bounds);
+    if (!dstBox.empty()) drawWin98StippleRect(p, c, dstBox, kWin98TooltipBg, kWin98Black);
 
     for (const auto& ar : actionRects_) {
         if ((hint.move.kind == Move::Kind::Action) & (ar.code == hint.move.actionCode)) {
-            p.strokeDashedRoundedRect(c.physical(expandRect(shiftRect(ar.rect, bounds.x, bounds.y), 3.0f)),
-                                      nuski::gfx::CornerRadii::uniform(5.0f * c.scale),
-                                      nuski::Color{255, 208, 64, 248},
-                                      2.4f * c.scale, 7.0f * c.scale, 4.0f * c.scale);
+            drawWin98SquareOutline(p, c, expandRect(shiftRect(ar.rect, bounds.x, bounds.y), 2.0f),
+                                   kWin98Navy, 2.0f);
         }
     }
     const float bottomReserve = measureActionBarReserve(engine_, autoCompleting_, effectiveW(bounds));
@@ -1631,46 +1825,20 @@ void CardTableWidget::paintActionButtons(nuski::gfx::Painter& p, nuski::ui::UiCo
     for (const auto& ar : actionRects_) {
         const auto winRect = shiftRect(ar.rect, bounds.x, bounds.y);
         const bool isHoverBtn = (hoverActionCode_ == ar.code);
-        paintWin98Button(p, c, winRect, ar.label, ar.enabled, ar.primary, isHoverBtn, false);
+        const bool isPressedBtn = pointerDown_ && isHoverBtn && ar.enabled;
+        paintWin98Button(p, c, winRect, ar.label, ar.enabled, ar.primary, isHoverBtn, isPressedBtn);
     }
 }
 
 void CardTableWidget::paintVictoryCascadeAndStamp(nuski::gfx::Painter& p, nuski::ui::UiContext& c) {
     if (!anim_.cascadeActive()) return;
-    const float s = c.scale;
-    const auto radii = nuski::gfx::CornerRadii::uniform(8.0f * s);
-
-    for (const auto& st : anim_.trailStamps()) {
-        const std::uint8_t uid = st.card.uid();
-        if (uid >= 108u || !faceRegions_[uid]) continue;
-        const nuski::gfx::RectF phys{
-            (bounds.x + st.x) * s, (bounds.y + st.y) * s, cardW_ * s, cardH_ * s};
-        nuski::gfx::SpriteOptions opts{};
-        opts.tint = {244, 243, 238, 236};
-        opts.flags = nuski::gfx::Bilinear;
-        opts.rotationRadians = st.rot;
-        opts.cornerRadius = 8.0f * s;
-        p.drawSpriteEx(phys, *faceRegions_[uid], opts);
-        p.drawRoundedRectRotated(phys, radii, {0, 0, 0, 0}, 1.0f * s, {32, 36, 40, 150}, st.rot);
-    }
-
-    for (const auto& cc : anim_.cascadeCards()) {
-        if (!cc.active) continue;
-        const std::uint8_t uid = cc.card.uid();
-        if (uid >= 108u || !faceRegions_[uid]) continue;
-        const nuski::gfx::RectF phys{
-            (bounds.x + cc.x) * s, (bounds.y + cc.y) * s, cardW_ * s, cardH_ * s};
-        p.drawShadowRotated(phys, radii, {5.0f * s, 7.0f * s}, 6.0f * s, {0, 0, 0, 110}, cc.rot);
-        nuski::gfx::SpriteOptions opts{};
-        opts.tint = {255, 255, 255, 255};
-        opts.flags = nuski::gfx::Bilinear;
-        opts.rotationRadians = cc.rot;
-        opts.cornerRadius = 8.0f * s;
-        p.drawSpriteEx(phys, *faceRegions_[uid], opts);
-        p.drawRoundedRectRotated(phys, radii, {0, 0, 0, 0}, 1.0f * s, {26, 30, 34, 185}, cc.rot);
-    }
-
-    paintVictoryRubberStamp(p, c, bounds, anim_.stampProgress());
+    const float pxScale = c.scale;
+    const float cornerPx = physicalCardCornerPx(cardW_, pxScale);
+    paintCascadeTrails(p, anim_.trailStamps(), faceRegions_, bounds, cardW_, cardH_, pxScale, cornerPx);
+    paintCascadeLiveCards(p, anim_.cascadeCards(), faceRegions_, bounds, cardW_, cardH_, pxScale, cornerPx);
+    const GameState dummy{};
+    const GameState& st = (engine_ != nullptr) ? engine_->state() : dummy;
+    paintVictoryNoticeDialog(p, c, bounds, st.moves, st.score, anim_.stampProgress());
 }
 
 void CardTableWidget::paintSeatHeaders(nuski::gfx::Painter& p, nuski::ui::UiContext& c) {

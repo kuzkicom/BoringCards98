@@ -9,7 +9,7 @@
 
 namespace bc98 {
 
-// Exports an official Vector PDF 1.4 "Form 52-B: Certificate of Standardized Card Arrangement"
+// Exports a plain black-and-white Vector PDF 1.4 "Session Summary Report"
 // using Nuski::pdf::PdfDocument and atomic file replacement.
 bool exportForm52BPdf(const std::filesystem::path& outPath,
                       const GameState& state,

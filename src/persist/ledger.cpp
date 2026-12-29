@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "persist/ledger.h"
 
+#include "bc98/audio_cues.h"
+
 #include <nuski/core/fs.h>
 #include <nuski/core/json.h>
 
@@ -16,6 +18,8 @@ namespace {
 using nuski::core::JsonValue;
 
 constexpr const char* kPrefsKey = "prefs/main";
+constexpr std::uint8_t kValidAmbienceMask =
+    static_cast<std::uint8_t>((1u << static_cast<std::uint8_t>(AmbienceTrack::Count)) - 1u);
 
 std::string statsKey(GameId id) {
     std::ostringstream oss;
@@ -54,15 +58,32 @@ EnumT clampEnum(std::int64_t raw, EnumT count, EnumT fallback) noexcept {
     return static_cast<EnumT>(raw);
 }
 
+std::uint8_t normalizedAmbienceMask(const Preferences& p) noexcept {
+    const auto masked = static_cast<std::uint8_t>(p.ambienceMask & kValidAmbienceMask);
+    if (masked != 0u) return masked;
+    return p.ambienceEnabled ? static_cast<std::uint8_t>(1u) : static_cast<std::uint8_t>(0u);
+}
+
+std::uint8_t readAmbienceMask(const JsonValue::Object& obj) noexcept {
+    if (obj.find("ambienceMask") != obj.end()) {
+        const auto raw = std::clamp<std::int64_t>(readInt(obj, "ambienceMask", 0), 0, kValidAmbienceMask);
+        return static_cast<std::uint8_t>(raw);
+    }
+    return readBool(obj, "ambienceEnabled", false) ? static_cast<std::uint8_t>(1u)
+                                                   : static_cast<std::uint8_t>(0u);
+}
+
 JsonValue prefsToJson(const Preferences& p) {
     JsonValue::Object obj;
+    const std::uint8_t mask = normalizedAmbienceMask(p);
     obj["lastGame"] = static_cast<std::int64_t>(p.lastGame);
     obj["backStyle"] = static_cast<std::int64_t>(p.backStyle);
     obj["faceStyle"] = static_cast<std::int64_t>(p.faceStyle);
     obj["feltStyle"] = static_cast<std::int64_t>(p.feltStyle);
     obj["guidedMode"] = p.guidedMode;
     obj["reducedMotion"] = p.reducedMotion;
-    obj["ambienceEnabled"] = p.ambienceEnabled;
+    obj["ambienceMask"] = static_cast<std::int64_t>(mask);
+    obj["ambienceEnabled"] = (mask != 0u);
     obj["masterVolume"] = static_cast<double>(p.masterVolume);
     obj["sfxVolume"] = static_cast<double>(p.sfxVolume);
     obj["ambienceVolume"] = static_cast<double>(p.ambienceVolume);
@@ -77,7 +98,8 @@ Preferences jsonToPrefs(const JsonValue::Object& obj) {
     p.feltStyle = clampEnum(readInt(obj, "feltStyle", 0), FeltStyle::Count, p.feltStyle);
     p.guidedMode = readBool(obj, "guidedMode", p.guidedMode);
     p.reducedMotion = readBool(obj, "reducedMotion", p.reducedMotion);
-    p.ambienceEnabled = readBool(obj, "ambienceEnabled", p.ambienceEnabled);
+    p.ambienceMask = readAmbienceMask(obj);
+    p.ambienceEnabled = (p.ambienceMask != 0u);
     p.masterVolume = std::clamp(readFloat(obj, "masterVolume", p.masterVolume), 0.0f, 1.5f);
     p.sfxVolume = std::clamp(readFloat(obj, "sfxVolume", p.sfxVolume), 0.0f, 1.5f);
     p.ambienceVolume = std::clamp(readFloat(obj, "ambienceVolume", p.ambienceVolume), 0.0f, 1.5f);

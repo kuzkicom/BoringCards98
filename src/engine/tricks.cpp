@@ -149,7 +149,7 @@ void emitFinalOutcome(GameState& s, GameOutcome outcome, const std::string& labe
     s.actions.clear();
     if (outcome == GameOutcome::Won) {
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.score, note});
-        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.score, "Form 52-B"});
+        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.score, "Deal Complete"});
     } else if (outcome == GameOutcome::Lost) {
         ev.push_back({GameEventKind::Defeat, 255, -1, -1, 0.5f, s.score, note});
     } else {

@@ -389,7 +389,7 @@ void emitOutcome(GameState& s, GameOutcome out, const std::string& label,
     s.actions.clear();
     if (out == GameOutcome::Won) {
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.score, note});
-        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.score, "Form 52-B"});
+        ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.score, "Deal Complete"});
     } else if (out == GameOutcome::Lost) {
         ev.push_back({GameEventKind::Defeat, 255, -1, -1, 0.5f, s.score, note});
     } else {
@@ -615,8 +615,8 @@ void dealDurak(GameState& s, GameId id, std::uint32_t seed) {
     s.piles = {
         {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.048f, 0.0f, {}, "Operator (You)", 0},
         {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.036f, 0.0f, {}, "Gary (Accounting)", 1},
-        {PileRole::Stock, PileFan::Stacked, 0.13f, 0.42f, 0.0f, 0.0f, {}, "Talon", -1},
-        {PileRole::Reserve, PileFan::Stacked, 0.13f, 0.60f, 0.0f, 0.0f, {}, "Open Trump", -1},
+        {PileRole::Stock, PileFan::Stacked, 0.13f, 0.36f, 0.0f, 0.0f, {}, "Talon", -1},
+        {PileRole::Reserve, PileFan::Stacked, 0.13f, 0.64f, 0.0f, 0.0f, {}, "Open Trump", -1},
         {PileRole::Discard, PileFan::Stacked, 0.88f, 0.50f, 0.0f, 0.0f, {}, "Bito Archive", -1},
     };
     for (int i = 0; i < 6; ++i) {

@@ -22,10 +22,10 @@ bool parseUnsigned(std::string_view text, std::uint32_t minVal, std::uint32_t ma
 
 void printHelp() {
     std::cout
-        << "BoringCards98 (Rev. 98.4) - Department of Standardized Recreation\n"
+        << "BoringCards 98 (Version 1.0) - Made by Kuzki.com | Runs on Nuski\n"
         << "Usage: boringcards98 [options]\n\n"
         << "Options:\n"
-        << "  --game <0..39>            Select initial card procedure (0=Klondike .. 39=Pinochle)\n"
+        << "  --game <0..39>            Select initial card game (0=Klondike .. 39=Pinochle)\n"
         << "  --seed <n>                Deterministic deal seed (default: 1)\n"
         << "  --back <0..15>            Select card back style\n"
         << "  --face <0..9>             Select card face style\n"
@@ -33,16 +33,17 @@ void printHelp() {
         << "  --width <px>              Viewport width (default: 1280)\n"
         << "  --height <px>             Viewport height (default: 800)\n"
         << "  --boss-key                Start in VisiLedger 98 Boss Key spreadsheet mode\n"
-        << "  --manual                  Start with the SOP Manual drawer open\n"
-        << "  --catalog                 Start with the Deck & Felt catalog dialog open\n"
-        << "  --victory-demo            Start with Victory Cascade & Form 52-B stamp preview\n"
+        << "  --manual                  Start with the Rules drawer open\n"
+        << "  --catalog                 Start with the Deck & Table catalog dialog open\n"
+        << "  --about                   Start with the About BoringCards 98 dialog open\n"
+        << "  --victory-demo            Start with Victory waterfall & dialog preview\n"
         << "  --headless-audit          Run passive accessibility/layout audit and print JSON\n"
         << "  --screenshot <path>       Render settled RGBA8 PNG screenshot and exit\n"
-        << "  --showcase-gallery <dir>  Render 8 deterministic showcase PNGs into <dir> and exit\n"
-        << "  --export-pdf <path>       Export Form 52-B Vector PDF 1.4 certificate and exit\n"
+        << "  --showcase-gallery <dir>  Render 10 deterministic showcase PNGs into <dir> and exit\n"
+        << "  --export-pdf <path>       Export Session Summary Report Vector PDF 1.4 and exit\n"
         << "  --agent-stdio             Run headless NDJSON-RPC 2.0 AgentBridge over stdio\n"
         << "  --version                 Display version information\n"
-        << "  --help                    Display this notice\n";
+        << "  --help                    Display this help message\n";
 }
 
 nuski::CliParser buildParser() {
@@ -53,6 +54,7 @@ nuski::CliParser buildParser() {
     parser.addFlag("manual");
     parser.addFlag("victory-demo");
     parser.addFlag("catalog");
+    parser.addFlag("about");
     parser.addOption("screenshot");
     parser.addOption("showcase-gallery");
     parser.addOption("export-pdf");
@@ -87,6 +89,7 @@ void populateFlagsAndPaths(const nuski::CliResult& res, bc98::LaunchOptions& opt
     opts.openManualDrawer = res.has("manual");
     opts.victoryStampDemo = res.has("victory-demo");
     opts.openCatalogModal = res.has("catalog");
+    opts.openAboutDialog = res.has("about");
     if (auto v = res.value("screenshot")) opts.screenshotPath = std::string(*v);
     if (auto v = res.value("showcase-gallery")) opts.showcaseDir = std::string(*v);
     if (auto v = res.value("export-pdf")) opts.exportPdfPath = std::string(*v);
@@ -144,7 +147,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (parsed.versionRequested()) {
-        std::cout << "BoringCards98 1.0.0 (Form 52-B Rev. 98.4)\n";
+        std::cout << "BoringCards 98 1.0.0 (Kuzki.com / Runs on Nuski)\n";
         return 0;
     }
 

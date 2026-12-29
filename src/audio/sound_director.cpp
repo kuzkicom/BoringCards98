@@ -21,8 +21,31 @@ using ClipArray = std::array<ClipId, static_cast<std::size_t>(SoundCue::Count)>;
 constexpr std::uint32_t kDealStaggerFrames = 1800u;
 constexpr std::uint32_t kMaxDealStaggerCards = 16u;
 constexpr std::uint32_t kSlideToPlaceDelayFrames = 2400u;
+constexpr std::size_t kAmbienceCount = static_cast<std::size_t>(AmbienceTrack::Count);
+constexpr std::uint8_t kValidAmbienceMask =
+    static_cast<std::uint8_t>((1u << kAmbienceCount) - 1u);
+
 constexpr std::array<float, 6> kPentatonicRatios{
     1.0000f, 1.1225f, 1.2599f, 1.4983f, 1.6818f, 2.0000f,
+};
+
+// Balanced per-track gains so layering multiple tracks simultaneously never clips.
+constexpr std::array<float, kAmbienceCount> kAmbienceTrackGains{
+    0.55f, // QuietHvac
+    0.38f, // FluorescentBuzz
+    0.42f, // OfficeFly
+    0.32f, // Mosquito
+    0.48f, // WaterCooler
+    0.45f, // CallCenter
+};
+
+constexpr std::array<float, kAmbienceCount> kAmbienceTrackPans{
+    0.00f,  // QuietHvac
+    0.00f,  // FluorescentBuzz
+    0.18f,  // OfficeFly
+    -0.22f, // Mosquito
+    -0.25f, // WaterCooler
+    0.15f,  // CallCenter
 };
 
 struct SimpleCueSpec {
@@ -103,11 +126,35 @@ void playCardMovedPair(AudioEngine& engine, const ClipArray& clips,
                makePlayOpts(AudioBus::Sfx, 0.82f, pan, placePitch, kSlideToPlaceDelayFrames));
 }
 
+void syncSingleTrackVoice(AudioEngine& engine, const ClipArray& clips,
+                          std::size_t trackIdx, bool enabled,
+                          nuski::audio::VoiceId& voiceSlot) noexcept {
+    if (!enabled) {
+        if (voiceSlot != kInvalidVoiceId) {
+            (void)engine.stopVoice(voiceSlot);
+            voiceSlot = kInvalidVoiceId;
+        }
+        return;
+    }
+    if (voiceSlot != kInvalidVoiceId) return;
+    const auto track = static_cast<AmbienceTrack>(trackIdx);
+    const ClipId id = clips[cueIndex(ambienceTrackToCue(track))];
+    if (id == kInvalidClipId) return;
+    PlayOptions opts{};
+    opts.bus = AudioBus::Ambience;
+    opts.gain = kAmbienceTrackGains[trackIdx];
+    opts.pan = kAmbienceTrackPans[trackIdx];
+    opts.loop = true;
+    opts.priority = 240u;
+    voiceSlot = engine.play(id, opts);
+}
+
 } // namespace
 
 SoundDirector::SoundDirector(const std::filesystem::path& audioDir)
     : engine_(makeEngineOptions()) {
     clips_.fill(kInvalidClipId);
+    ambienceVoices_.fill(kInvalidVoiceId);
     engine_.setBusGain(AudioBus::Master, masterVol_);
     engine_.setBusGain(AudioBus::Sfx, sfxVol_);
     engine_.setBusGain(AudioBus::Ui, sfxVol_);
@@ -124,6 +171,12 @@ SoundDirector::~SoundDirector() {
 }
 
 bool SoundDirector::loadAssets(const std::filesystem::path& audioDir) {
+    for (auto& voice : ambienceVoices_) {
+        if (voice != kInvalidVoiceId) {
+            (void)engine_.stopVoice(voice);
+            voice = kInvalidVoiceId;
+        }
+    }
     loadedCount_ = 0;
     clips_.fill(kInvalidClipId);
     for (std::size_t i = 0; i < kSoundCueFiles.size(); ++i) {
@@ -133,7 +186,7 @@ bool SoundDirector::loadAssets(const std::filesystem::path& audioDir) {
             ++loadedCount_;
         }
     }
-    syncAmbienceLoop();
+    syncAmbienceLoops();
     return loadedCount_ == kSoundCueFiles.size();
 }
 
@@ -218,8 +271,32 @@ void SoundDirector::setAmbienceVolume(float gain) {
 }
 
 void SoundDirector::setAmbienceEnabled(bool enabled) {
-    ambienceEnabled_ = enabled;
-    syncAmbienceLoop();
+    if (!enabled) {
+        setAmbienceMask(0u);
+        return;
+    }
+    if (ambienceMask_ == 0u) {
+        setAmbienceMask(1u);
+        return;
+    }
+    syncAmbienceLoops();
+}
+
+void SoundDirector::setAmbienceTrackEnabled(AmbienceTrack track, bool enabled) {
+    const auto idx = static_cast<std::size_t>(track);
+    if (idx >= kAmbienceCount) return;
+    const auto bit = static_cast<std::uint8_t>(1u << idx);
+    if (enabled) {
+        ambienceMask_ = static_cast<std::uint8_t>(ambienceMask_ | bit);
+    } else {
+        ambienceMask_ = static_cast<std::uint8_t>(ambienceMask_ & static_cast<std::uint8_t>(~bit));
+    }
+    syncAmbienceLoops();
+}
+
+void SoundDirector::setAmbienceMask(std::uint8_t mask) {
+    ambienceMask_ = static_cast<std::uint8_t>(mask & kValidAmbienceMask);
+    syncAmbienceLoops();
 }
 
 void SoundDirector::setMuted(bool muted) {
@@ -227,23 +304,11 @@ void SoundDirector::setMuted(bool muted) {
     engine_.setBusMuted(AudioBus::Master, muted_ || bossMuted_);
 }
 
-void SoundDirector::syncAmbienceLoop() {
-    if (!ambienceEnabled_) {
-        if (ambienceVoice_ != kInvalidVoiceId) {
-            engine_.stopVoice(ambienceVoice_);
-            ambienceVoice_ = kInvalidVoiceId;
-        }
-        return;
+void SoundDirector::syncAmbienceLoops() {
+    for (std::size_t i = 0; i < kAmbienceCount; ++i) {
+        const bool want = (ambienceMask_ & (1u << i)) != 0u;
+        syncSingleTrackVoice(engine_, clips_, i, want, ambienceVoices_[i]);
     }
-    if (ambienceVoice_ != kInvalidVoiceId) return;
-    const ClipId id = clips_[cueIndex(SoundCue::OfficeAmbience)];
-    if (id == kInvalidClipId) return;
-    PlayOptions opts{};
-    opts.bus = AudioBus::Ambience;
-    opts.gain = 1.0f;
-    opts.loop = true;
-    opts.priority = 240u;
-    ambienceVoice_ = engine_.play(id, opts);
 }
 
 } // namespace bc98

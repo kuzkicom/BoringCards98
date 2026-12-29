@@ -294,19 +294,19 @@ float nextUnitFloat(Rng& rng) noexcept {
 
 void dealFiftyTwoPickup(GameState& s, GameId id, std::uint32_t seed) {
     resetSpatialState(s, id, seed, "Floor Recovery",
-                      "Incident logged: 52 items dispersed on floor. Click any card to file onto the Compliant Recovered Stack.");
+                      "52 cards dispersed on the table. Click or drag any card onto the Recovered Stack.");
     auto deck = makeStandardDeck(true, 0);
     s.rng.shuffle(deck);
     for (Card c : deck) {
         const std::size_t u = c.uid();
-        s.scatterX[u] = 0.10f + nextUnitFloat(s.rng) * 0.80f;
+        s.scatterX[u] = 0.10f + nextUnitFloat(s.rng) * 0.68f;
         s.scatterY[u] = 0.14f + nextUnitFloat(s.rng) * 0.70f;
         s.scatterRot[u] = -2.8f + nextUnitFloat(s.rng) * 5.6f;
     }
     Pile floorPile = makePile(PileRole::ScatterFloor, PileFan::Scattered, 0.45f, 0.50f, "Unstructured Floor");
     floorPile.cards = std::move(deck);
     s.piles.push_back(std::move(floorPile));
-    s.piles.push_back(makePile(PileRole::Foundation, PileFan::Stacked, 0.90f, 0.16f, "Compliant Recovered Stack"));
+    s.piles.push_back(makePile(PileRole::Foundation, PileFan::Stacked, 0.90f, 0.18f, "Recovered Stack"));
 }
 
 int resolvePickupCardIndex(const GameState& s, const Move& m) noexcept {
@@ -341,7 +341,7 @@ bool applyFiftyTwoPickup(GameState& s, const Move& m, std::vector<GameEvent>& ev
     if (floorPile.cards.empty()) {
         s.outcome = GameOutcome::Won;
         s.phaseLabel = "Floor Reconciled";
-        s.statusNote = "Recovered 52/52 items from floor. Compliance restored; avoid dropping inventory.";
+        s.statusNote = "Recovered 52/52 cards from the table. All cards returned to the stack.";
         ev.push_back({GameEventKind::StampApproved, c.uid(), kPickupFloorPile, kPickupFoundPile, foundPile.normX, s.score, s.statusNote});
         ev.push_back({GameEventKind::Victory, c.uid(), kPickupFloorPile, kPickupFoundPile, foundPile.normX, s.score, s.statusNote});
     } else {
