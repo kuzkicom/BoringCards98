@@ -9,7 +9,8 @@ const FamilyHandler& handlerFor(GameId id) noexcept {
     if (v <= static_cast<std::uint8_t>(GameId::FiftyTwoPickup)) return patienceSpatialHandler();
     if (v <= static_cast<std::uint8_t>(GameId::CasinoWar)) return casinoHandler();
     if (v <= static_cast<std::uint8_t>(GameId::OhHell)) return trickHandler();
-    return meldHandler();
+    if (v <= static_cast<std::uint8_t>(GameId::Cribbage)) return meldHandler();
+    return worldHandler();
 }
 
 } // namespace

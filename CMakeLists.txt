@@ -56,10 +56,45 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/casino.cpp" AND
   endif()
 endif()
 
-if(TARGET bc98_patience AND TARGET bc98_multi)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/world_east.cpp" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/world_west.cpp")
+  add_library(bc98_world STATIC
+    src/engine/world_east.cpp
+    src/engine/world_west.cpp)
+  target_include_directories(bc98_world PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(bc98_world PUBLIC bc98_catalog PRIVATE bc98_warnings)
+  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_world_games.cpp")
+    add_executable(test_world_games tests/test_world_games.cpp)
+    target_link_libraries(test_world_games PRIVATE bc98_world bc98_warnings)
+    add_test(NAME test_world_games COMMAND test_world_games)
+  endif()
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/guidance.cpp")
+  add_library(bc98_guidance STATIC src/engine/guidance.cpp)
+  target_include_directories(bc98_guidance PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(bc98_guidance PUBLIC bc98_catalog PRIVATE bc98_warnings)
+  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_guidance.cpp")
+    add_executable(test_guidance tests/test_guidance.cpp)
+    target_link_libraries(test_guidance PRIVATE bc98_guidance bc98_warnings)
+    add_test(NAME test_guidance COMMAND test_guidance)
+  endif()
+endif()
+
+if(TARGET bc98_patience AND TARGET bc98_multi AND TARGET bc98_world AND TARGET bc98_guidance)
   add_library(bc98_engine STATIC src/engine/engine.cpp)
   target_include_directories(bc98_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-  target_link_libraries(bc98_engine PUBLIC bc98_patience bc98_multi PRIVATE bc98_warnings)
+  target_link_libraries(bc98_engine PUBLIC bc98_patience bc98_multi bc98_world bc98_guidance PRIVATE bc98_warnings)
+endif()
+
+if(NOT BC98_ENGINE_ONLY AND EXISTS "${NUSKI_SOURCE_DIR}/CMakeLists.txt")
+  set(NUSKI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(NUSKI_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
+  set(NUSKI_INSTALL OFF CACHE BOOL "" FORCE)
+  if(BC98_SANITIZERS)
+    set(NUSKI_SANITIZERS ON CACHE BOOL "" FORCE)
+  endif()
+  add_subdirectory("${NUSKI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/nuski-deps" EXCLUDE_FROM_ALL)
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/render/bakery.cpp")
@@ -69,22 +104,23 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/render/bakery.cpp")
     src/render/bakery_faces.cpp
     src/render/bakery_felts.cpp)
   target_include_directories(bc98_bakery PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_compile_definitions(bc98_bakery PRIVATE
+    BC98_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
   target_link_libraries(bc98_bakery PUBLIC bc98_catalog PRIVATE bc98_warnings)
+  if(TARGET Nuski::gfx)
+    target_compile_definitions(bc98_bakery PRIVATE BC98_HAS_NUSKI_PNG=1)
+    target_link_libraries(bc98_bakery PRIVATE Nuski::gfx)
+  endif()
   if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bakery.cpp")
     add_executable(test_bakery tests/test_bakery.cpp)
+    target_compile_definitions(test_bakery PRIVATE
+      BC98_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     target_link_libraries(test_bakery PRIVATE bc98_bakery bc98_warnings)
     add_test(NAME test_bakery COMMAND test_bakery)
   endif()
 endif()
 
-if(NOT BC98_ENGINE_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" AND TARGET bc98_engine AND TARGET bc98_bakery)
-  set(NUSKI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(NUSKI_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
-  set(NUSKI_INSTALL OFF CACHE BOOL "" FORCE)
-  if(BC98_SANITIZERS)
-    set(NUSKI_SANITIZERS ON CACHE BOOL "" FORCE)
-  endif()
-  add_subdirectory("${NUSKI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/nuski-deps" EXCLUDE_FROM_ALL)
+if(NOT BC98_ENGINE_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" AND TARGET bc98_engine AND TARGET bc98_bakery AND TARGET Nuski::app)
 
   add_executable(boringcards98
     src/main.cpp

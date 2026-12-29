@@ -141,12 +141,12 @@ struct GameState {
     std::string phaseLabel{"Nominal"};
     std::string statusNote{"Procedure initialized. Proceed at an unhurried pace."};
     std::vector<Pile> piles;
-    // Indexed by Card::uid() (0..103) for scattered layouts such as 52-Card Pickup.
-    std::array<float, 104> scatterX{};
-    std::array<float, 104> scatterY{};
-    std::array<float, 104> scatterRot{};
-    // Per-card selection flags indexed by Card::uid() (0..103).
-    std::array<std::uint8_t, 104> selected{};
+    // Indexed by Card::uid() (0..107, incl. Jokers 104..107) for scattered layouts.
+    std::array<float, 108> scatterX{};
+    std::array<float, 108> scatterY{};
+    std::array<float, 108> scatterRot{};
+    // Per-card selection flags indexed by Card::uid() (0..107).
+    std::array<std::uint8_t, 108> selected{};
     std::vector<ActionButton> actions;
     CribbageBoard cribbage;
     Rng rng{1};

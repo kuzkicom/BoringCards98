@@ -27,4 +27,7 @@ const FamilyHandler& trickHandler() noexcept;
 // Implemented in src/engine/melds.cpp (GameId 24..27).
 const FamilyHandler& meldHandler() noexcept;
 
+// Implemented in src/engine/world_east.cpp + src/engine/world_west.cpp (GameId 28..39).
+const FamilyHandler& worldHandler() noexcept;
+
 } // namespace bc98

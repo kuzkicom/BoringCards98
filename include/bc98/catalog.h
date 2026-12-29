@@ -14,6 +14,7 @@ enum class GameCategory : std::uint8_t {
     Casino = 2,
     TrickTaking = 3,
     MeldAndParlor = 4,
+    WorldClassics = 5,
 };
 
 enum class GameId : std::uint8_t {
@@ -50,26 +51,41 @@ enum class GameId : std::uint8_t {
     CrazyEights = 25,
     GoFish = 26,
     Cribbage = 27,
-    Count = 28,
+    // World & International Classics (28..39)
+    Durak = 28,
+    Preferans = 29,
+    DouDizhu = 30,
+    BigTwo = 31,
+    ZhengShangyou = 32,
+    ShengJi = 33,
+    Skat = 34,
+    Belote = 35,
+    Scopa = 36,
+    Briscola = 37,
+    Schnapsen = 38,
+    Pinochle = 39,
+    Count = 40,
 };
 
 enum class BackStyle : std::uint8_t {
+    // 6 mundane boring-object backs
     ManilaFolder = 0,
-    GraphPaper5mm = 1,
-    IsoPlainGray = 2,
-    TaxForm1040 = 3,
-    DrywallEggshell = 4,
-    DropCeilingTile = 5,
-    BeigePcCase98 = 6,
-    ChainLinkMesh = 7,
-    InventoryBarcode = 8,
-    YellowLegalPad = 9,
-    GreenBarTractor = 10,
-    CorrugatedBox = 11,
-    DmvTicketStub = 12,
-    CubicleHerringbone = 13,
-    PlainArialBack = 14,
-    SpreadsheetGrid = 15,
+    DrywallEggshell = 1,
+    BeigePcCase98 = 2,
+    YellowLegalPad = 3,
+    DmvTicketStub = 4,
+    PlainBack = 5,
+    // 10 lightly varied generic cheap playing-card backs
+    CheapBluePlaid = 6,
+    CheapRedPlaid = 7,
+    CheapBlueDiamond = 8,
+    CheapRedDiamond = 9,
+    CheapGreenLattice = 10,
+    CheapNavyFiligree = 11,
+    CheapBurgundyFiligree = 12,
+    CheapGrayChecker = 13,
+    CheapTealGeometric = 14,
+    CheapBrownHerringbone = 15,
     Count = 16,
 };
 

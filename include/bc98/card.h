@@ -29,6 +29,8 @@ enum class Rank : std::uint8_t {
     Jack = 11,
     Queen = 12,
     King = 13,
+    SmallJoker = 14,
+    BigJoker = 15,
 };
 
 // Packed 1-byte card identity:
@@ -47,18 +49,23 @@ struct Card {
             (up ? 0x80u : 0x00u))};
     }
 
-    constexpr bool valid() const noexcept { return rankValue() >= 1 && rankValue() <= 13; }
+    constexpr bool valid() const noexcept { return rankValue() >= 1 && rankValue() <= 15; }
+    constexpr bool isJoker() const noexcept { return rankValue() == 14 || rankValue() == 15; }
     constexpr std::uint8_t rankValue() const noexcept { return static_cast<std::uint8_t>(raw & 0x0Fu); }
     constexpr Rank rank() const noexcept { return static_cast<Rank>(rankValue()); }
     constexpr Suit suit() const noexcept { return static_cast<Suit>((raw >> 4u) & 0x03u); }
     constexpr std::uint8_t deck() const noexcept { return static_cast<std::uint8_t>((raw >> 6u) & 0x01u); }
     constexpr bool faceUp() const noexcept { return (raw & 0x80u) != 0; }
     constexpr bool isRed() const noexcept {
+        if (rankValue() == 15) return true;
+        if (rankValue() == 14) return false;
         const Suit s = suit();
         return s == Suit::Hearts || s == Suit::Diamonds;
     }
     constexpr bool isBlack() const noexcept { return !isRed(); }
     constexpr std::uint8_t uid() const noexcept {
+        if (rankValue() == 14) return static_cast<std::uint8_t>(104u + deck());
+        if (rankValue() == 15) return static_cast<std::uint8_t>(106u + deck());
         return static_cast<std::uint8_t>(
             deck() * 52u + static_cast<std::uint8_t>(suit()) * 13u + (rankValue() > 0 ? rankValue() - 1u : 0u));
     }
@@ -70,6 +77,8 @@ struct Card {
     constexpr bool operator==(const Card&) const noexcept = default;
 
     std::string shortName() const {
+        if (rankValue() == 14) return "SJ";
+        if (rankValue() == 15) return "BJ";
         static constexpr std::array<const char*, 14> kRanks{
             "?", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"};
         static constexpr std::array<const char*, 4> kSuits{"S", "H", "C", "D"};
@@ -78,6 +87,8 @@ struct Card {
     }
 
     std::string formalName() const {
+        if (rankValue() == 14) return "Small Joker";
+        if (rankValue() == 15) return "Big Joker";
         static constexpr std::array<const char*, 14> kRanks{
             "Invalid", "Ace", "Two", "Three", "Four", "Five", "Six",
             "Seven", "Eight", "Nine", "Ten", "Jack", "Queen", "King"};
@@ -127,6 +138,36 @@ inline std::vector<Card> makeStandardDeck(bool faceUp = false, std::uint8_t deck
     for (std::uint8_t s = 0; s < 4; ++s) {
         for (std::uint8_t r = 1; r <= 13; ++r) {
             deck.push_back(Card::make(static_cast<Suit>(s), static_cast<Rank>(r), faceUp, deckCopy));
+        }
+    }
+    return deck;
+}
+
+inline std::vector<Card> makeDeckWithJokers(bool faceUp = false, std::uint8_t deckCopy = 0) {
+    auto deck = makeStandardDeck(faceUp, deckCopy);
+    deck.push_back(Card::make(Suit::Spades, Rank::SmallJoker, faceUp, deckCopy));
+    deck.push_back(Card::make(Suit::Hearts, Rank::BigJoker, faceUp, deckCopy));
+    return deck;
+}
+
+inline std::vector<Card> makeStrippedDeck(std::uint8_t minRank, bool includeAce,
+                                          bool faceUp = false, std::uint8_t deckCopy = 0) {
+    std::vector<Card> deck;
+    for (std::uint8_t s = 0; s < 4; ++s) {
+        if (includeAce) deck.push_back(Card::make(static_cast<Suit>(s), Rank::Ace, faceUp, deckCopy));
+        for (std::uint8_t r = minRank; r <= 13; ++r) {
+            deck.push_back(Card::make(static_cast<Suit>(s), static_cast<Rank>(r), faceUp, deckCopy));
+        }
+    }
+    return deck;
+}
+
+inline std::vector<Card> makeItalian40Deck(bool faceUp = false) {
+    std::vector<Card> deck;
+    deck.reserve(40);
+    for (std::uint8_t s = 0; s < 4; ++s) {
+        for (std::uint8_t r : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 11u, 12u, 13u}) {
+            deck.push_back(Card::make(static_cast<Suit>(s), static_cast<Rank>(r), faceUp, 0));
         }
     }
     return deck;

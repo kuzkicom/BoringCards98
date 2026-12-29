@@ -5,6 +5,7 @@
 #include "bc98/catalog.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <vector>
 
 namespace bc98 {
@@ -22,16 +23,24 @@ struct CardMetrics {
     static constexpr unsigned kFeltTileSize = 256;
 };
 
-// Procedurally rasterize a crisp 2x-DPI (160x224) super-boring card back.
+// Configure directory containing generated card art (cards/suits/, cards/courts/, cards/backs/).
+// Calling this clears the decoded PNG asset cache so subsequent bake calls load from the directory.
+void setBakeryAssetsDir(const std::filesystem::path& assetsDir);
+std::filesystem::path bakeryAssetsDir();
+
+// Returns the number of raster PNG card art assets currently loaded from disk (suits + courts + backs).
+std::size_t loadedBakeryRasterCount();
+
+// Rasterize a crisp 2x-DPI (160x224) boring card back (loads raster PNG for generic backs).
 RgbaImage bakeCardBack(BackStyle style);
 
-// Procedurally rasterize a crisp 2x-DPI (160x224) super-boring card face.
+// Rasterize a crisp 2x-DPI (160x224) boring card face (uses raster PNG suits, courts, Ace of Spades, Jokers).
 RgbaImage bakeCardFace(Card card, FaceStyle style);
 
-// Procedurally rasterize a subtle 160x224 empty slot / pile placeholder marker.
+// Rasterize a subtle 160x224 empty slot / pile placeholder marker.
 RgbaImage bakeEmptySlot(std::uint8_t variant = 0);
 
-// Procedurally rasterize a strictly seamless 256x256 periodic felt / desk surface tile.
+// Rasterize a strictly seamless 256x256 periodic felt / desk surface tile.
 RgbaImage bakeFeltTile(FeltStyle style);
 
 } // namespace bc98

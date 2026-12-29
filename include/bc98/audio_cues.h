@@ -24,7 +24,22 @@ enum class SoundCue : std::uint8_t {
     CascadeBounce = 13,
     BossKeyClack = 14,
     OfficeAmbience = 15,
-    Count = 16,
+    AmbienceFluorescent = 16,
+    AmbienceFly = 17,
+    AmbienceMosquito = 18,
+    AmbienceWaterCooler = 19,
+    AmbienceCallCenter = 20,
+    Count = 21,
+};
+
+enum class AmbienceTrack : std::uint8_t {
+    QuietHvac = 0,
+    FluorescentBuzz = 1,
+    OfficeFly = 2,
+    Mosquito = 3,
+    WaterCooler = 4,
+    CallCenter = 5,
+    Count = 6,
 };
 
 inline constexpr std::array<std::string_view, static_cast<std::size_t>(SoundCue::Count)> kSoundCueFiles{
@@ -44,6 +59,33 @@ inline constexpr std::array<std::string_view, static_cast<std::size_t>(SoundCue:
     "cascade_bounce.wav",
     "boss_key_clack.wav",
     "office_ambience.wav",
+    "ambience_fluorescent.wav",
+    "ambience_fly.wav",
+    "ambience_mosquito.wav",
+    "ambience_watercooler.wav",
+    "ambience_callcenter.wav",
 };
+
+inline constexpr std::array<std::string_view, static_cast<std::size_t>(AmbienceTrack::Count)> kAmbienceNames{
+    "Quiet HVAC Room Tone",
+    "Fluorescent Tube Buzz",
+    "Office Fly",
+    "Mosquito",
+    "Water Cooler Chiller",
+    "Distant Call Center",
+};
+
+inline constexpr SoundCue ambienceTrackToCue(AmbienceTrack track) noexcept {
+    switch (track) {
+    case AmbienceTrack::QuietHvac: return SoundCue::OfficeAmbience;
+    case AmbienceTrack::FluorescentBuzz: return SoundCue::AmbienceFluorescent;
+    case AmbienceTrack::OfficeFly: return SoundCue::AmbienceFly;
+    case AmbienceTrack::Mosquito: return SoundCue::AmbienceMosquito;
+    case AmbienceTrack::WaterCooler: return SoundCue::AmbienceWaterCooler;
+    case AmbienceTrack::CallCenter: return SoundCue::AmbienceCallCenter;
+    case AmbienceTrack::Count: break;
+    }
+    return SoundCue::OfficeAmbience;
+}
 
 } // namespace bc98
