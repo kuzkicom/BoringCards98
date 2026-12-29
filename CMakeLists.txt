@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: GPL-3.0-only
+cmake_minimum_required(VERSION 3.24)
+project(BoringCards98 VERSION 1.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(BC98_ENGINE_ONLY "Build only headless engine and bakery libraries/tests (no Nuski)" OFF)
+option(BC98_SANITIZERS "Enable ASan + UBSan" OFF)
+set(NUSKI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../devtech/nuski" CACHE PATH "Path to Nuski source tree")
+
+add_library(bc98_warnings INTERFACE)
+if(MSVC)
+  target_compile_options(bc98_warnings INTERFACE /W4 /utf-8 /permissive-)
+else()
+  target_compile_options(bc98_warnings INTERFACE -Wall -Wextra -Wpedantic)
+endif()
+if(BC98_SANITIZERS AND NOT MSVC)
+  target_compile_options(bc98_warnings INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
+  target_link_options(bc98_warnings INTERFACE -fsanitize=address,undefined)
+endif()
+
+include(CTest)
+
+add_library(bc98_catalog STATIC src/engine/catalog.cpp)
+target_include_directories(bc98_catalog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(bc98_catalog PRIVATE bc98_warnings)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/solitaire.cpp" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/spatial.cpp")
+  add_library(bc98_patience STATIC src/engine/solitaire.cpp src/engine/spatial.cpp)
+  target_include_directories(bc98_patience PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(bc98_patience PUBLIC bc98_catalog PRIVATE bc98_warnings)
+  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_solitaire.cpp")
+    add_executable(test_solitaire tests/test_solitaire.cpp)
+    target_link_libraries(test_solitaire PRIVATE bc98_patience bc98_warnings)
+    add_test(NAME test_solitaire COMMAND test_solitaire)
+  endif()
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/casino.cpp" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/tricks.cpp" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/melds.cpp")
+  add_library(bc98_multi STATIC
+    src/engine/casino.cpp
+    src/engine/tricks.cpp
+    src/engine/melds.cpp)
+  target_include_directories(bc98_multi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(bc98_multi PUBLIC bc98_catalog PRIVATE bc98_warnings)
+  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_multi_games.cpp")
+    add_executable(test_multi_games tests/test_multi_games.cpp)
+    target_link_libraries(test_multi_games PRIVATE bc98_multi bc98_warnings)
+    add_test(NAME test_multi_games COMMAND test_multi_games)
+  endif()
+endif()
+
+if(TARGET bc98_patience AND TARGET bc98_multi)
+  add_library(bc98_engine STATIC src/engine/engine.cpp)
+  target_include_directories(bc98_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(bc98_engine PUBLIC bc98_patience bc98_multi PRIVATE bc98_warnings)
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/render/bakery.cpp")
+  add_library(bc98_bakery STATIC
+    src/render/bakery.cpp
+    src/render/bakery_backs.cpp
+    src/render/bakery_faces.cpp
+    src/render/bakery_felts.cpp)
+  target_include_directories(bc98_bakery PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(bc98_bakery PUBLIC bc98_catalog PRIVATE bc98_warnings)
+  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bakery.cpp")
+    add_executable(test_bakery tests/test_bakery.cpp)
+    target_link_libraries(test_bakery PRIVATE bc98_bakery bc98_warnings)
+    add_test(NAME test_bakery COMMAND test_bakery)
+  endif()
+endif()
+
+if(NOT BC98_ENGINE_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" AND TARGET bc98_engine AND TARGET bc98_bakery)
+  set(NUSKI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(NUSKI_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
+  set(NUSKI_INSTALL OFF CACHE BOOL "" FORCE)
+  if(BC98_SANITIZERS)
+    set(NUSKI_SANITIZERS ON CACHE BOOL "" FORCE)
+  endif()
+  add_subdirectory("${NUSKI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/nuski-deps" EXCLUDE_FROM_ALL)
+
+  add_executable(boringcards98
+    src/main.cpp
+    src/render/card_anim.cpp
+    src/render/table_widget.cpp
+    src/audio/sound_director.cpp
+    src/persist/ledger.cpp
+    src/persist/form52b_pdf.cpp
+    src/shell/boss_key.cpp
+    src/shell/app_shell.cpp)
+  target_include_directories(boringcards98 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(boringcards98 PRIVATE
+    BC98_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    BC98_FALLBACK_FONT="${NUSKI_SOURCE_DIR}/tests/fixtures/test_sans.ttf")
+  target_link_libraries(boringcards98 PRIVATE
+    bc98_engine
+    bc98_bakery
+    Nuski::app
+    Nuski::agent
+    Nuski::audio
+    Nuski::store
+    Nuski::pdf
+    Nuski::devtools
+    bc98_warnings)
+
+  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app_integration.cpp")
+    add_executable(test_app_integration
+      tests/test_app_integration.cpp
+      src/render/card_anim.cpp
+      src/render/table_widget.cpp
+      src/audio/sound_director.cpp
+      src/persist/ledger.cpp
+      src/persist/form52b_pdf.cpp
+      src/shell/boss_key.cpp
+      src/shell/app_shell.cpp)
+    target_include_directories(test_app_integration PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/include"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(test_app_integration PRIVATE
+      BC98_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+      BC98_FALLBACK_FONT="${NUSKI_SOURCE_DIR}/tests/fixtures/test_sans.ttf")
+    target_link_libraries(test_app_integration PRIVATE
+      bc98_engine
+      bc98_bakery
+      Nuski::app
+      Nuski::agent
+      Nuski::audio
+      Nuski::store
+      Nuski::pdf
+      Nuski::devtools
+      bc98_warnings)
+    add_test(NAME test_app_integration COMMAND test_app_integration)
+  endif()
+endif()
