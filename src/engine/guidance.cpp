@@ -19,8 +19,10 @@ struct ManualEntry {
 };
 
 constexpr const char* kStandardControls =
-    "Mouse: Click or drag cards to valid piles; double-click auto-moves when legal. "
-    "Keys: H Hint, Ctrl+Z Undo, Ctrl+Y Redo, F1 Rules, Ctrl+Shift+B Boss Key.";
+    "Click or drag to move. Double-click for an automatic move. Hold the right mouse button to "
+    "inspect a face-up card. Esc cancels a selection or drag.\n\n"
+    "H for a hint, Ctrl+Z to undo, Ctrl+Y to redo. F1 opens these rules, F2 deals, F3 changes games "
+    "and F4 changes the deck. Ctrl+Shift+B opens the spreadsheet.";
 
 constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManuals{{
     // 0: KlondikeDraw1
@@ -36,7 +38,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
     // 2: FreeCell
     {"Move all 52 cards (all dealt face-up) onto 4 suited Foundations from Ace to King. Almost every numbered deal is solvable.",
      "Standard rank order: A (low) < 2 < ... < K (high). Tableau builds alternate color descending; Foundations build same suit ascending.",
-     "1) Inspect buried Aces and 2s before committing buffers. 2) Drag single cards (or legal supermoves) across 8 cascades or into 4 FreeCells. 3) Send safe cards to Foundations.",
+     "1) Inspect buried Aces and 2s before committing free cells. 2) Drag single cards (or legal supermoves) across 8 cascades or into 4 FreeCells. 3) Send safe cards to Foundations.",
      "Supermove limit = (empty FreeCells + 1) x 2^(empty cascades). Empty cascades hold any card or valid run, making open columns precious."},
     // 3: Spider1Suit
     {"Assemble 8 complete same-suit runs from King down to Ace using 104 Spades across 10 columns. Completed runs clear automatically.",
@@ -66,7 +68,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
     // 8: Pyramid
     {"Clear all 28 pyramid cards by removing Kings alone or pairing exposed cards whose numeric ranks total exactly 13.",
      "Values: A=1, 2..10=face value, J=11, Q=12, K=13. Valid pairs: K alone, Q+A, J+2, 10+3, 9+4, 8+5, 7+6.",
-     "1) Select an exposed King to remove it immediately. 2) Pair two exposed cards (pyramid-pyramid, pyramid-waste, or waste-waste) summing to 13. 3) Click Stock to cycle inventory.",
+     "1) Select an exposed King to remove it immediately. 2) Pair two exposed cards (pyramid-pyramid, pyramid-waste, or waste-waste) summing to 13. 3) Click Stock to draw.",
      "A pyramid card unlocks only once both cards covering its lower corners are gone. Prioritize clearing blocked base rows before draining Stock."},
     // 9: Golf
     {"Clear all 35 cards from the 7 five-card tableau columns onto the single Waste pile before the Stock runs dry.",
@@ -124,17 +126,17 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
      "1) Click Deal / Compare to turn both single cards face-up. 2) Win collects 1:1 immediately; loss forfeits the bet. 3) On a tie, select War (match stake, burn 3, redraw) or Surrender (lose half).",
      "Going to War is mathematically slightly better on ties than surrendering half when a bonus applies on tie-after-tie; either action resolves cleanly."},
     // 20: Hearts
-    {"Finish with the LOWEST cumulative penalty score against Gary, Brenda, and Carl. Avoid Hearts and the Queen of Spades.",
+    {"Finish with the LOWEST cumulative penalty score against West, North, and East. Avoid Hearts and the Queen of Spades.",
      "2 (low) < 3 < ... < K < A (high). Penalty values: each Heart = 1 pt; Queen of Spades (QS) = 13 pts (26 pts total per hand).",
-     "1) Pass Phase: select 3 cards to hand to a colleague. 2) Trick Phase: follow led suit when able; highest card of led suit takes the trick and its penalties.",
+     "1) Pass Phase: select 3 cards to pass to an opponent. 2) Trick Phase: follow led suit when able; highest card of led suit takes the trick and its penalties.",
      "Hearts cannot be led until broken (unless you hold only Hearts). Shoot the Moon: capture ALL 26 penalty points yourself to give 26 to every opponent instead!"},
     // 21: Spades
-    {"With partner Brenda, satisfy your combined trick bid against Gary and Carl. First partnership to reach the target score wins.",
+    {"With partner North, satisfy your combined trick bid against West and East. First partnership to reach the target score wins.",
      "2 (low) < ... < K < A (high). Spades are ALWAYS trump and beat any non-Spade regardless of rank.",
      "1) Bid Phase: declare exact tricks (0=Nil) you expect to win. 2) Play Phase: follow led suit; if void, you may play any card (including trump Spades). 3) Score 10 x bid + 1 per overtrick.",
      "Nil (0 bid) awards +100 if you win zero tricks (-100 if you take even one). Accumulating 10 overtrick bags triggers a -100 sandbag penalty."},
     // 22: Euchre
-    {"With partner Brenda, capture tricks using a stripped 24-card deck to be the first partnership to reach 10 points.",
+    {"With partner North, capture tricks using a stripped 24-card deck to be the first partnership to reach 10 points.",
      "Trump order: Right Bower (J of trump) > Left Bower (J of same color) > A > K > Q > 10 > 9. Off-suits: A > K > Q > J > 10 > 9.",
      "1) Round 1 Trump: Order Up the turned card (dealer discards 1) or Pass. 2) Round 2: Name another suit or Pass (Stick the Dealer may apply). 3) Play 5 tricks; 3-4 wins 1 pt, all 5 (march) wins 2 pts.",
      "Remember the Left Bower counts as a TRUMP card, not its printed suit—play it accordingly when following suit! Failing to take 3 tricks after calling trump is Euchred (-2 pts to defenders)."},
@@ -142,7 +144,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
     {"Fulfill your EXACT trick bid every round across changing hand sizes. Over-winning scores zero bonus just like under-winning.",
      "2 (low) < ... < K < A (high). A turned trump suit applies each round (beats all off-suits); highest led-suit wins otherwise.",
      "1) Bid Phase: choose the exact number of tricks you expect to win. 2) Play Phase: follow led suit when held. 3) Exact bid awards 10 + bid points; missing awards 0 (or partial rule).",
-     "Hook Rule: the final bidder (dealer) cannot make total bids equal the exact number of cards dealt, guaranteeing at least one colleague misses their quota."},
+     "Hook Rule: the final bidder (dealer) cannot make total bids equal the exact number of cards dealt, guaranteeing at least one player misses their bid."},
     // 24: GinRummy
     {"Reduce unmelded deadwood to 10 points or less and Knock (or hit 0 for Gin) to outscore your opponent over successive hands.",
      "Deadwood values: A=1, 2..10=face value, J/Q/K=10. Melds: Sets (3-4 same rank) or Runs (3+ consecutive same suit).",
@@ -152,12 +154,12 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
     {"Empty your hand before all 3 other players by matching the top Discard's suit or rank, or by playing a wild 8.",
      "Card ranks carry nominal face order; all 8s are WILD regardless of suit and let you nominate the next active suit.",
      "1) Play any card matching the active suit OR the Discard top's rank, OR play any 8. 2) If you play an 8, click one of the 4 suit nomination buttons. 3) Otherwise draw from Stock or pass.",
-     "Save wild 8s to escape dead suits or block a colleague down to 1 card. Discard cards in your longest suit first to retain flexibility."},
+     "Save wild 8s to escape dead suits or block an opponent down to 1 card. Discard cards in your longest suit first to retain flexibility."},
     // 26: GoFish
-    {"Assemble the highest count of 4-of-a-kind books across the 13 ranks by requisitioning matching cards from Gary, Brenda, or Carl.",
+    {"Assemble the highest count of 4-of-a-kind books across the 13 ranks by asking for matching cards from West, North, or East.",
      "Ranks A through K are equally valuable—each completed 4-card set forms 1 Book (13 Books total across the deck).",
-     "1) Choose a target colleague button if desired. 2) Click 'Ask [Rank]s' for a rank you already hold at least 1 card of. 3) If they hold matches you take them and go again; otherwise click 'Go Fish'.",
-     "Pay close attention to colleague requests—if Gary asks for 7s, remember to requisition 7s from him when you draw one!"},
+     "1) Choose a target opponent button if desired. 2) Click 'Ask [Rank]s' for a rank you already hold at least 1 card of. 3) If they hold matches you take them and go again; otherwise click 'Go Fish'.",
+     "Pay close attention to opponents' requests—if West asks for 7s, remember to ask West for 7s when you draw one!"},
     // 27: Cribbage
     {"First player to peg their marker to 121 points on the board wins through Phase A crib setup, Phase B pegging, and Phase C hand counting.",
      "Counting values: A=1, 2..9=face value, 10/J/Q/K=10. Runs follow natural rank order A-2-3-...-J-Q-K.",
@@ -169,7 +171,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
      "1) Attacking: lead any card, then throw in cards matching ANY rank already on the table. 2) Defending: beat each attack with a higher card of the SAME suit or ANY trump (or take the whole table).",
      "Podkidnoy throw-in limit cannot exceed defender's hand size (or 6 attacks). Once Stock empties, no new draws occur—hoard high trumps for the endgame."},
     // 29: Preferans
-    {"Fulfill your contracted trick quota (6-10) or zero-trick Misere across a 32-card Russian classic to build Bullet credits and minimize Mountain penalties.",
+    {"Make your bid contract (6-10 tricks) or zero-trick Misere in a 32-card Russian classic to score Bullet points and avoid Mountain penalties.",
      "32-card deck: 7 (low) < 8 < 9 < 10 < J < Q < K < A (high). Suits rank Spades < Clubs < Diamonds < Hearts for bidding priority.",
      "1) Bid Phase: bid 6-10 in a suit/No-Trump, Misere, or Pass. 2) Winner inspects the 2-card Talon and discards 2 back down to 10 cards. 3) Play 10 tricks following suit; trump if void.",
      "Misere bids score big if you win ZERO tricks—discard high stoppers carefully! Failing a contract adds Mountain penalty points instead of Bullet progress."},
@@ -179,7 +181,7 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
      "1) Bid Phase: bid 1-3 points (or Pass) to become Landlord and absorb the 3 face-up kitty cards. 2) Play Phase: lead or beat the prior combo with an identical pattern of higher rank, OR Pass.",
      "Bombs (4 of a kind) beat any non-bomb combo and double the round multiplier. The Rocket (Small Joker + Big Joker together) beats EVERYTHING—even another Bomb!"},
     // 31: BigTwo
-    {"Shed all 13 cards first against 3 colleagues (Cantonese Chu Dai Di climbing game). Unplayed cards become penalty points for losers.",
+    {"Shed all 13 cards first against 3 opponents (Cantonese Chu Dai Di climbing game). Unplayed cards become penalty points for losers.",
      "3 (low) < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K < A < 2 (HIGHEST). Equal ranks break ties by suit: Diamonds < Clubs < Hearts < Spades.",
      "1) Player holding 3D typically opens. 2) Lead a single, pair, triple, or 5-card poker hand. 3) Subsequent players must play a HIGHER same-type combination or Pass.",
      "2 of Spades (2S) is the supreme single card. Five-card poker hierarchy: Straight < Flush < Full House < 4-of-a-Kind+1 < Straight Flush."},
@@ -226,46 +228,46 @@ constexpr std::array<ManualEntry, static_cast<std::size_t>(GameId::Count)> kManu
 }};
 
 constexpr std::array<const char*, static_cast<std::size_t>(GameId::Count)> kRuleCues{{
-    "Foundations: A->K same suit | Tableau: alt-color desc | Stock: draw 1",
-    "Foundations: A->K same suit | Tableau: alt-color desc | Stock: draw 3",
-    "4 FreeCells buffer | Tableau: alt-color desc | Supermoves scale with empty slots",
-    "Build K->A runs of Spades | Any card moves on rank+1 | Complete 8 runs",
-    "Build K->A same-suit runs (S/H) | Only same-suit runs drag together",
-    "Build K->A same-suit runs (all 4) | Use empty columns to isolate suits",
-    "Move ANY face-up card + stack above it | Alt-color desc | Only K on empty",
-    "Clear peaks with cards +/-1 from Waste | Aces wrap K<->2",
-    "Remove K (13) alone or exposed pairs summing to 13 (Q+A, J+2, 10+3, 9+4, 8+5, 7+6)",
-    "Clear columns with cards +/-1 from Waste | K<->A wraps",
-    "Single-card moves only | Tableau: SAME-suit desc | Any card fills empty slot",
-    "Foundations wrap up from base rank | Reserve refills empty tableau slots",
-    "Ace HIGH | Discard top card beaten by higher same-suit top | Goal: 4 Aces",
-    "Zero-decision dealing: A=1..Q=12, K=Center | Finish before 4th King",
-    "Match pairs sharing exact rank AND color across the grid",
-    "Click or drag scattered cards back into the neat stack",
-    "Target <= 21 | J/Q/K=10, A=1/11 | Dealer stands on 17",
-    "Toggle Hold on keepers | Draw once | Jacks or Better pays",
-    "A=1, 2-9 face, 10/J/Q/K=0 | Modulo-10 total closest to 9 wins",
-    "A HIGH (A>K>Q>J>10..2) | Ties trigger War or Surrender half",
-    "Avoid Hearts (1 pt) & QS (13 pts) | Follow suit | All 26 = Shoot the Moon",
-    "Spades always trump | Make your exact bid | 10 bags = -100",
-    "Right Bower (J trump) > Left Bower (J same color) > A > K > Q > 10 > 9",
-    "Exact bids earn 10+bid | Hook rule blocks dealer from even sum",
-    "Sets (3+) & Runs (3+ suited) | Knock at deadwood <= 10 | Gin = 0",
-    "Match Waste suit or rank | 8s are wild & nominate next suit",
-    "Ask ranks you already hold | 4 of a kind = 1 Book (13 total)",
-    "15s=2, pairs=2, runs, flush, nobs=1 | First to 121 pegs wins",
-    "6..A deck | Defend with higher same suit or trump | Empty hand avoids Durak",
-    "7..A (32 cards) | Misere=0 tricks | Trump or No-Trump contracts",
-    "3..A < 2 < SJ < BJ | Bombs (4-kind) beat combos; Rocket (SJ+BJ) beats all",
-    "3..A < 2 | Suit tiebreak: D < C < H < S | Beat exact combo pattern",
-    "3..A < 2 (no suit tiebreak) | Match count (1/2/3/4) with higher rank",
-    "5=5 pts, 10=10 pts, K=10 pts (100 total) | Level rank 2 + trump suit",
-    "Jacks top trumps: JC>JS>JH>JD | A=11,10=10,K=4,Q=3,J=2 | Goal: 61/120",
-    "Trump: J(20)>9(14)>A(11)>10(10)>K(4)>Q(3) | Belote K+Q=+20 | Last=+10",
-    "A=1..7=7, J=8, Q=9, K=10 | Match rank or sum subset | Clear table = Scopa +1",
-    "No follow-suit! A=11, 3=10, K=4, Q=3, J=2 | Briscola beats all off-suits",
-    "10-A deck | A=11,10=10,K=4,Q=3,J=2 | Marriages 20/40 | First to 66 wins",
-    "Double 9-A | Pinochle QS+JD=40, Run=150, Marriage 20/40 | A/10/K tricks",
+    "Build up by suit from Ace to King     |     Alternate colors in columns     |     Draw one",
+    "Build up by suit from Ace to King     |     Alternate colors in columns     |     Draw three",
+    "Build down in alternating colors     |     Empty cells let you move longer runs",
+    "Build down from King to Ace     |     Complete eight runs of spades",
+    "Build down by rank     |     Move runs of the same suit together",
+    "Build down by rank     |     Complete eight runs in matching suits",
+    "Move any face-up group     |     Alternate colors     |     Kings fill gaps",
+    "Play one rank above or below the waste     |     Aces wrap to Kings",
+    "Pair exposed cards to make 13     |     Remove Kings alone",
+    "Play one rank above or below the waste     |     K<->A wraps",
+    "Build down by suit     |     Move one card at a time",
+    "Build up from the base rank     |     The reserve fills empty columns",
+    "Keep the higher card of each suit     |     Aces play high",
+    "Aces go to one, Queens to twelve and Kings to the center",
+    "Find pairs that match in both rank and color",
+    "Return all 52 cards to the stack",
+    "Get as close to 21 as possible     |     Dealer stands on 17",
+    "Hold the cards you want to keep     |     Draw once",
+    "Use the last digit of each total     |     Closest to nine wins",
+    "High card wins     |     Ties allow War or surrender",
+    "Avoid hearts and the Queen of Spades     |     Follow suit",
+    "Spades are always trump     |     Ten bags cost 100 points",
+    "The trump Jack ranks first, then the Jack of the same color",
+    "Take exactly the number of tricks you bid",
+    "Build sets or suited runs     |     Knock with ten or fewer deadwood points",
+    "Match suit or rank     |     Play an eight to change suit",
+    "Ask for ranks you hold     |     Four of a kind makes a book",
+    "Pairs and fifteens score two     |     First to 121 wins",
+    "Defend with a higher card of the same suit or a trump",
+    "Choose a contract     |     Avoid every trick in misere",
+    "Match the combination     |     The two Jokers beat any bomb",
+    "Match the combination     |     Twos are high, diamonds low",
+    "Play the same number of cards at a higher rank",
+    "Collect fives, tens and Kings for points (100 total)",
+    "Jacks are the highest trumps     |     Aim for 61 points",
+    "Jack and nine lead the trump suit     |     Last trick scores ten",
+    "Match a rank or sum     |     Clearing the table scores one",
+    "Aces and threes rank highest     |     Following suit is optional",
+    "Marriages score 20 or 40     |     First to 66 wins",
+    "Queen of Spades and Jack of Diamonds score 40",
 }};
 
 constexpr std::array<const char*, 4> kSuitNames{"Spades", "Hearts", "Clubs", "Diamonds"};
@@ -273,7 +275,7 @@ constexpr std::array<const char*, 4> kSuitNames{"Spades", "Hearts", "Clubs", "Di
 constexpr std::array<const char*, 17> kRoleNames{{
     "Stock", "Waste", "Foundation", "Tableau", "FreeCell", "Reserve",
     "Your Hand", "West Hand", "North Hand", "East Hand", "Trick Center",
-    "Discard", "Grid Slot", "Office Floor", "Dealer Hand", "Player Hand", "Crib",
+    "Discard", "Grid Slot", "Table", "Dealer Hand", "Player Hand", "Crib",
 }};
 
 std::size_t gameIndex(GameId id) noexcept {
@@ -455,7 +457,7 @@ std::string whyForTransfer(const GameState& s, const Move& m) {
     if (!dst) return "Move here";
     switch (dst->role) {
     case PileRole::Foundation: return whyForFoundation(s);
-    case PileRole::FreeCell: return "Free buffer";
+    case PileRole::FreeCell: return "Free cell";
     case PileRole::Tableau: return whyForTableau(s, *dst);
     case PileRole::Waste:
     case PileRole::Discard: return whyForDiscard(s, m);
@@ -545,8 +547,11 @@ std::string directivePatience(const GameState& s, const MoveSummary& sum) {
     if (isAdjacentWasteGame(s.id)) return "Click an exposed card 1 rank above or below Waste, or draw from Stock.";
     if (s.id == GameId::AcesUp) return "Discard top cards beaten by a higher same-suit top, or click Stock to deal 4.";
     if (s.id == GameId::ClockPatience) return "Click the highlighted hour pile to tuck and flip the next card.";
-    if (sum.hasFoundationMove) return "Move a card to a foundation or build alternating columns.";
-    if (sum.transfers > 0) return "Move a card to a valid pile, or press H for a Hint.";
+    if (s.id == GameId::FreeCell) return "Move a card to a column, a free cell or a foundation.";
+    if (isInList(s.id, {GameId::Spider1Suit, GameId::Spider2Suit, GameId::Spider4Suit}))
+        return "Move a card or a suited run. Click the stock to deal another row.";
+    if (sum.hasFoundationMove) return "Move a card to a foundation or build down in the columns.";
+    if (sum.transfers > 0) return "Select a card to see where it can go, or press H for a hint.";
     if (sum.hasStockClick) return "No board moves available. Click Stock to draw.";
     return "Check available piles or press Ctrl+Z to undo.";
 }
@@ -593,7 +598,7 @@ std::string directiveMeld(const GameState& s, const MoveSummary& sum) {
         return "Select 2 cards for the Crib, then click 'Send 2 to Crib'.";
     }
     if (s.id == GameId::GoFish && sum.actions > 0) {
-        return "Pick a colleague if desired, then click 'Ask [Rank]s' (or 'Go Fish' if prompted).";
+        return "Pick an opponent if desired, then click 'Ask [Rank]s' (or 'Go Fish' if prompted).";
     }
     if (s.id == GameId::CrazyEights && sum.transfers > 0) {
         return "Play a card matching active suit/rank (or a wild 8), or click Stock to draw.";
@@ -622,8 +627,9 @@ std::string computeDirective(const GameState& s, const std::vector<Move>& legalM
     return "Follow the highlighted cards or enabled buttons.";
 }
 
-std::string computeRuleReminder(const GameState& s) {
-    std::string cue = kRuleCues[gameIndex(s.id)];
+void setRuleReminder(GuidanceState& out, const GameState& s) {
+    const std::string_view rule = kRuleCues[gameIndex(s.id)];
+    std::string cue;
     if (s.hasTrump) {
         cue += " | Trump: ";
         cue += suitName(s.trumpSuit);
@@ -637,7 +643,9 @@ std::string computeRuleReminder(const GameState& s) {
     if (gameInfo(s.id).category == GameCategory::Casino) {
         cue += " | Bankroll: $" + std::to_string(s.bankroll);
     }
-    return cue;
+    out.ruleReminder = std::string(rule) + cue;
+    // Trump, bid and count take priority when the rules drawer narrows the table.
+    out.compactReminder = cue.empty() ? std::string(rule.substr(0,rule.find("     |     "))) : cue.substr(3);
 }
 
 std::string explainDiscardReason(const GameState& s) {
@@ -658,7 +666,7 @@ std::string explainTransferReason(const GameState& s, const Move& m) {
     if (!dst) return "makes a valid card transfer.";
     switch (dst->role) {
     case PileRole::Foundation: return "builds the foundation suit sequence.";
-    case PileRole::FreeCell: return "parks a blocking card in an open buffer cell to uncover lower ranks.";
+    case PileRole::FreeCell: return "parks a blocking card in an open cell to uncover lower ranks.";
     case PileRole::Tableau: return explainTableauReason(*dst);
     case PileRole::TrickCenter:
         return s.id == GameId::Durak ? "responds to the active table bout under trump and suit rules."
@@ -716,15 +724,15 @@ constexpr std::array<ActionReasonRule, 19> kActionReasons{{
     {"tie", "places wager on an equal Player/Banker modulo-10 total."},
     {"draw stock", "replenishes your options from the remaining Stock pile."},
     {"take discard", "claims the known top discard card to assist a meld."},
-    {"draw", "replaces all unheld cards (or advances inventory) per current phase."},
+    {"draw", "replaces all unheld cards (or draws a card) per current phase."},
     {"knock", "ends the hand while unmelded deadwood sits at 10 or below."},
     {"gin", "declares zero deadwood for the maximum Gin bonus."},
     {"go fish", "draws a replacement card from the pond after a declined request."},
-    {"ask ", "requisitions matching ranks from the selected colleague."},
+    {"ask ", "asks the selected opponent for matching ranks."},
     {"order up", "locks the turned card as trump to capitalize on holding strength."},
     {"crib", "commits the two selected cards to the crib to begin pegging."},
     {"pass", "declines to raise or play on this turn without committing extra cards."},
-    {"next", "concludes bookkeeping and deals the next hand cleanly."},
+    {"next", "concludes the hand and deals the next round."},
 }};
 
 std::string actionReason(std::string_view label) {
@@ -768,7 +776,8 @@ void recordHoverTarget(const GameState& state,
                        int hoveredCardIndex,
                        GuidanceState& out) {
     if (hoveredPile < 0 || m.srcPile != hoveredPile) return;
-    if (hoveredCardIndex >= 0 && m.cardIndex >= 0 && m.cardIndex != hoveredCardIndex) return;
+    if (hoveredCardIndex >= 0 && safeCard(state, m.srcPile, m.cardIndex) !=
+                                 safeCard(state, hoveredPile, hoveredCardIndex)) return;
     if (safePile(state, m.dstPile) != nullptr) {
         pushUniqueTip(out.hoverTargets, m.dstPile, whyForTransfer(state, m));
     } else if (m.kind == Move::Kind::ClickPile && safePile(state, m.srcPile) != nullptr) {
@@ -802,7 +811,7 @@ GuidanceState computeGuidance(const GameState& state,
                               int hoveredCardIndex) {
     GuidanceState out;
     out.activeDirective = computeDirective(state, legalMoves);
-    out.ruleReminder = computeRuleReminder(state);
+    setRuleReminder(out, state);
     std::array<bool, 108> seenUids{};
     for (const auto& m : legalMoves) {
         recordGuidanceMove(state, m, hoveredPile, hoveredCardIndex, seenUids, out);

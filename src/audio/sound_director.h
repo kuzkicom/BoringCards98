@@ -2,6 +2,7 @@
 #pragma once
 
 #include "bc98/audio_cues.h"
+#include "bc98/desktops.h"
 #include "bc98/game.h"
 
 #include <nuski/audio/audio.h>
@@ -25,7 +26,9 @@ public:
     std::size_t loadedClipCount() const noexcept { return loadedCount_; }
 
     void onEvents(std::span<const GameEvent> events);
+    void setDesktop(DesktopStyle style) noexcept { desktop_=style; }
     void playUiClick();
+    void playNotice();
     void playBossKeyToggle(bool enteringBossMode);
     void playCascadeBounce(float normX);
 
@@ -53,6 +56,8 @@ private:
     void syncAmbienceLoops();
     float nextJitterPitch(float basePitch, float spread);
 
+    DesktopStyle desktop_{};
+    std::array<nuski::audio::ClipId,desktops.size()> clicks_{}, notices_{};
     nuski::audio::AudioEngine engine_;
     std::array<nuski::audio::ClipId, static_cast<std::size_t>(SoundCue::Count)> clips_{};
     std::size_t loadedCount_{0};

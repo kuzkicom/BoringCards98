@@ -33,15 +33,15 @@ enum class GameId : std::uint8_t {
     Canfield = 11,
     AcesUp = 12,
     ClockPatience = 13,
-    // Spatial / Office Recovery (14..15)
+    // Spatial (14..15)
     Concentration = 14,
     FiftyTwoPickup = 15,
-    // Casino & Magnitude (16..19)
+    // Casino & Threshold (16..19)
     Blackjack = 16,
     VideoPoker = 17,
     Baccarat = 18,
     CasinoWar = 19,
-    // Trick-Taking vs Office Colleagues (20..23)
+    // Trick-Taking (20..23)
     Hearts = 20,
     Spades = 21,
     Euchre = 22,
@@ -68,13 +68,13 @@ enum class GameId : std::uint8_t {
 };
 
 enum class BackStyle : std::uint8_t {
-    // 6 mundane boring-object backs
-    ManilaFolder = 0,
-    DrywallEggshell = 1,
-    BeigePcCase98 = 2,
-    YellowLegalPad = 3,
-    DmvTicketStub = 4,
-    PlainBack = 5,
+    // 6 plain real-life classic backs
+    PlainWhite = 0,
+    SolidNavy = 1,
+    SolidBurgundy = 2,
+    SolidForest = 3,
+    SolidSlate = 4,
+    WarmCream = 5,
     // 10 lightly varied generic cheap playing-card backs
     CheapBluePlaid = 6,
     CheapRedPlaid = 7,
@@ -86,39 +86,71 @@ enum class BackStyle : std::uint8_t {
     CheapGrayChecker = 13,
     CheapTealGeometric = 14,
     CheapBrownHerringbone = 15,
-    Count = 16,
+    EngravedBlue = 16,
+    EngravedRed = 17,
+    SunburstTiles = 18,
+    RainbowFans = 19,
+    CobaltGears = 20,
+    PersianStar = 21,
+    GraphiteCubes = 22,
+    OrbitalBlue = 23,
+    ScarletDiamonds = 24,
+    OliveBranch = 25,
+    Sundial = 26,
+    Count = 27,
 };
 
 enum class FaceStyle : std::uint8_t {
-    Standard98 = 0,
-    PlainTextMemo = 1,
-    AccountingLedger = 2,
-    PhotocopyMono = 3,
-    DotMatrixPrint = 4,
-    IsoBlueprint = 5,
-    ArchivalIndexCard = 6,
-    DmvMicrofiche = 7,
-    FourColorBinder = 8,
-    LargePrintCompliance = 9,
+    StandardClassic = 0,
+    PlainTextDeck = 1,
+    WarmIvory = 2,
+    MonochromePrint = 3,
+    DraftHalftone = 4,
+    ClassicCream = 5,
+    HighContrast = 6,
+    DarkSlateDeck = 7,
+    FourColorDeck = 8,
+    LargePrintDeck = 9,
     Count = 10,
 };
 
 enum class FeltStyle : std::uint8_t {
-    RegulationGreen98 = 0,
-    CubicleGrayFabric = 1,
-    DmvBeigeLinoleum = 2,
-    ConferenceLaminate = 3,
-    MunicipalConcrete = 4,
-    Win98TealDesktop = 5,
-    OfficeCarpetBlueGray = 6,
-    CafeteriaTrayBeige = 7,
-    FoldingTableSteel = 8,
-    AuditGreenBlotter = 9,
-    EmptyCorkBoard = 10,
-    ManilaDeskMat = 11,
-    DraftingVellum = 12,
-    DrywallPrimer = 13,
-    Count = 14,
+    // 8 real non-tiled tabletop surfaces (assets/tables/table_01..08_*.png)
+    ClassicGreenBaize = 0,
+    DeepForestFelt = 1,
+    NavyClubFelt = 2,
+    BurgundyParlorFelt = 3,
+    CharcoalWoolFelt = 4,
+    DarkWalnutWood = 5,
+    NaturalOakWood = 6,
+    WarmTaupeLinen = 7,
+    // 6 smooth non-tiled matte & classic desktop surfaces
+    DesktopTeal98 = 8,
+    DesktopBlueSlate = 9,
+    NeutralGrayMatte = 10,
+    MutedTealBaize = 11,
+    MutedSageCloth = 12,
+    MidnightBlueFelt = 13,
+    PacificBlue = 14,
+    PlatinumWeave = 15,
+    Evergreen = 16,
+    Aubergine = 17,
+    Claret = 18,
+    Count = 19,
+};
+
+enum class CursorStyle : std::uint8_t {
+    SystemDefault = 0,
+    ClassicWhite98 = 1,
+    ClassicBlack98 = 2,
+    LargeHighVis = 3,
+    InvertedClassic = 4,
+    ClassicHand = 5,
+    BallpointPen = 6,
+    PencilNo2 = 7,
+    DraftingCross = 8,
+    CompactArrow = 9,
+    Count = 10,
 };
 
 struct GameInfo {
@@ -126,7 +158,7 @@ struct GameInfo {
     GameCategory category;
     std::string_view code;
     std::string_view name;
-    std::string_view bureaucraticTitle;
+    std::string_view subtitle;
     std::string_view summary;
     std::uint8_t decks;
     std::uint8_t seats;
@@ -150,6 +182,9 @@ const StyleInfo& faceStyleInfo(FaceStyle style) noexcept;
 
 std::span<const StyleInfo> allFeltStyles() noexcept;
 const StyleInfo& feltStyleInfo(FeltStyle style) noexcept;
+
+std::span<const StyleInfo> allCursorStyles() noexcept;
+const StyleInfo& cursorStyleInfo(CursorStyle style) noexcept;
 
 std::string_view categoryName(GameCategory cat) noexcept;
 

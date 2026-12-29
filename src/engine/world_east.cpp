@@ -372,7 +372,7 @@ int shengJiCardPoints(Card c) noexcept {
 namespace {
 
 // -----------------------------------------------------------------------------
-// Shared Helpers for East World Procedures (GameId 28..33)
+// Shared Helpers for East World Games (GameId 28..33)
 // -----------------------------------------------------------------------------
 
 const char* suitName(Suit s) noexcept {
@@ -500,8 +500,8 @@ std::optional<Move> steerSelectionHint(const GameState& s, const std::vector<int
 }
 
 // -----------------------------------------------------------------------------
-// GameId 28: Durak (Podkidnoy — 2-player vs Gary, 36 cards)
-// Piles: 0=South, 1=Gary, 2=Stock, 3=OpenTrump, 4=Discard, 5..10=Bout 1..6
+// GameId 28: Durak (Podkidnoy — 2-player vs Opponent, 36 cards)
+// Piles: 0=South, 1=Opponent, 2=Stock, 3=OpenTrump, 4=Discard, 5..10=Bout 1..6
 // extra[0]=attackerSeat, extra[1]=defenderSeat
 // -----------------------------------------------------------------------------
 
@@ -593,18 +593,41 @@ bool checkDurakEnd(GameState& s, std::vector<GameEvent>& ev) {
     for (int p = 5; p <= 10; ++p) clearPileToArchive(s, p, 4, ev);
     if (youEmpty && garyEmpty) {
         s.score = 50;
-        emitOutcome(s, GameOutcome::Draw, "Mutual Clearance",
-                    "Both clerks depleted inventory simultaneously. No Durak designated.", ev);
+        emitOutcome(s, GameOutcome::Draw, "Draw",
+                    "Both players ran out of cards simultaneously. No Durak.", ev);
     } else if (youEmpty) {
         s.score = 100 + static_cast<int>(s.piles[1].cards.size()) * 10;
-        emitOutcome(s, GameOutcome::Won, "Bout Certified",
-                    "Inventory depleted. Gary (Accounting) retains unfiled cards as Durak.", ev);
+        emitOutcome(s, GameOutcome::Won, "You Win",
+                    "Hand cleared. Opponent holds remaining cards as Durak.", ev);
     } else {
         s.score = 0;
-        emitOutcome(s, GameOutcome::Lost, "Durak Assigned",
-                    "Gary (Accounting) cleared hand. You remain holding unfiled inventory.", ev);
+        emitOutcome(s, GameOutcome::Lost, "Durak",
+                    "Opponent cleared hand first. You are left holding cards.", ev);
     }
     return true;
+}
+
+void rebalanceDurakBouts(GameState& s) noexcept {
+    int active = 0;
+    for (int p = 5; p <= 10; ++p) {
+        s.piles[static_cast<std::size_t>(p)].label.clear();
+        if (!s.piles[static_cast<std::size_t>(p)].cards.empty()) ++active;
+    }
+    const float step = (active <= 3) ? 0.115f : (active == 4 ? 0.104f : 0.092f);
+    for (int i = 0; i < 6; ++i) {
+        auto& pile = s.piles[static_cast<std::size_t>(5 + i)];
+        pile.normY = 0.47f;
+        if (active == 0) {
+            pile.normX = 0.50f;
+        } else if (i < active) {
+            pile.normX = 0.50f + (static_cast<float>(i) - static_cast<float>(active - 1) * 0.5f) * step;
+        } else if (i == active) {
+            const float nextX = 0.50f + (static_cast<float>(active + 1) * 0.5f) * step;
+            pile.normX = std::min(0.75f, nextX);
+        } else {
+            pile.normX = 0.50f;
+        }
+    }
 }
 
 void dealDurak(GameState& s, GameId id, std::uint32_t seed) {
@@ -612,17 +635,17 @@ void dealDurak(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
+    s.seatNames[1] = "Opponent";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.048f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.036f, 0.0f, {}, "Gary (Accounting)", 1},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.048f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.036f, 0.0f, {}, "Opponent", 1},
         {PileRole::Stock, PileFan::Stacked, 0.13f, 0.36f, 0.0f, 0.0f, {}, "Talon", -1},
-        {PileRole::Reserve, PileFan::Stacked, 0.13f, 0.64f, 0.0f, 0.0f, {}, "Open Trump", -1},
-        {PileRole::Discard, PileFan::Stacked, 0.88f, 0.50f, 0.0f, 0.0f, {}, "Bito Archive", -1},
+        {PileRole::Reserve, PileFan::Stacked, 0.13f, 0.64f, 0.0f, 0.0f, {}, "Trump", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.88f, 0.50f, 0.0f, 0.0f, {}, "Discard", -1},
     };
     for (int i = 0; i < 6; ++i) {
         s.piles.push_back({PileRole::TrickCenter, PileFan::FanVertical,
-                           0.30f + static_cast<float>(i) * 0.082f, 0.47f, 0.0f, 0.042f, {},
-                           "Bout " + std::to_string(i + 1), -1});
+                           0.50f, 0.47f, 0.0f, 0.048f, {}, "", -1});
     }
     auto deck = makeStrippedDeck(6, true, false, 0);
     s.rng.shuffle(deck);
@@ -637,13 +660,15 @@ void dealDurak(GameState& s, GameId id, std::uint32_t seed) {
     for (std::size_t i = 13; i < deck.size(); ++i) s.piles[2].cards.push_back(deck[i]);
     s.trumpSuit = trumpCard.suit();
     s.hasTrump = true;
+    s.piles[3].label = std::string("Trump: ") + suitName(s.trumpSuit);
     sortDurakHand(s.piles[0].cards, s.trumpSuit);
+    rebalanceDurakBouts(s);
     s.extra[0] = 0;
     s.extra[1] = 1;
     s.activeSeat = 0;
     s.aiTurnPending = false;
     s.phaseLabel = std::string("Trump: ") + suitName(s.trumpSuit);
-    s.statusNote = std::string("Trump suit is ") + suitName(s.trumpSuit) + ". Lead an attack card to Bout 1.";
+    s.statusNote = std::string("Trump suit is ") + suitName(s.trumpSuit) + ". Lead an attack card.";
     refreshDurakActions(s);
 }
 
@@ -678,6 +703,7 @@ void executeDurakAttack(GameState& s, int seat, int cardIdx, std::vector<GameEve
     hand.erase(hand.begin() + cardIdx);
     c.setFaceUp(true);
     s.piles[static_cast<std::size_t>(dst)].cards.push_back(c);
+    rebalanceDurakBouts(s);
     ev.push_back({GameEventKind::CardMoved, c.uid(), seat, dst,
                   s.piles[static_cast<std::size_t>(dst)].normX, seat, ""});
     s.activeSeat = s.extra[1];
@@ -716,6 +742,7 @@ void executeDurakTake(GameState& s, std::vector<GameEvent>& ev) {
         }
     }
     if (def == 0) sortDurakHand(s.piles[0].cards, s.trumpSuit);
+    rebalanceDurakBouts(s);
     drawDurakUpToSix(s, att, ev);
     drawDurakUpToSix(s, def, ev);
     if (checkDurakEnd(s, ev)) return;
@@ -729,6 +756,7 @@ void executeDurakBito(GameState& s, std::vector<GameEvent>& ev) {
     const int att = s.extra[0];
     const int def = s.extra[1];
     for (int p = 5; p <= 10; ++p) clearPileToArchive(s, p, 4, ev);
+    rebalanceDurakBouts(s);
     drawDurakUpToSix(s, att, ev);
     drawDurakUpToSix(s, def, ev);
     if (checkDurakEnd(s, ev)) return;
@@ -736,7 +764,7 @@ void executeDurakBito(GameState& s, std::vector<GameEvent>& ev) {
     s.extra[1] = att;
     s.activeSeat = s.extra[0];
     s.aiTurnPending = (s.activeSeat != 0);
-    s.statusNote = "Bito recorded. Attacking duty rotates to " + s.seatNames[static_cast<std::size_t>(s.activeSeat)] + ".";
+    s.statusNote = "Bout cleared (Bito). Attack passes to " + s.seatNames[static_cast<std::size_t>(s.activeSeat)] + ".";
     refreshDurakActions(s);
 }
 
@@ -874,7 +902,7 @@ std::optional<Move> hintDurak(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 29: Preferans (3-player: You, Gary, Brenda; 32 cards + 2-card Talon)
+// GameId 29: Preferans (3-player: You, West, East; 32 cards + 2-card Talon)
 // Bid codes: 0=Pass, 1..5=6S..6NT, 6..10=7S..7NT, 11..15=8S..8NT,
 //            16=Misere, 17..21=9S..9NT, 22..26=10S..10NT
 // Piles: 0=South, 1=Gary, 2=Brenda, 3..5=Trick 0..2, 6=Talon, 7=Discard
@@ -977,15 +1005,16 @@ void dealPreferans(GameState& s, GameId id, std::uint32_t seed) {
     s.seed = seed;
     s.roundNumber = 1;
     s.rng = Rng(seed ? seed : 1u);
+    s.seatNames[2] = "East";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.050f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.10f, 0.46f, 0.0f, 0.024f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandEast, PileFan::FanVertical, 0.90f, 0.46f, 0.0f, 0.024f, {}, "Brenda (Compliance)", 2},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.050f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.10f, 0.46f, 0.0f, 0.024f, {}, "West", 1},
+        {PileRole::HandEast, PileFan::FanVertical, 0.90f, 0.46f, 0.0f, 0.024f, {}, "East", 2},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.60f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.38f, 0.44f, 0.0f, 0.0f, {}, "West", 1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.62f, 0.44f, 0.0f, 0.0f, {}, "East", 2},
         {PileRole::Reserve, PileFan::FanHorizontal, 0.50f, 0.18f, 0.055f, 0.0f, {}, "Talon (Prikup)", -1},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.82f, 0.0f, 0.0f, {}, "Archived Tricks", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.82f, 0.0f, 0.0f, {}, "Discard", -1},
     };
     startPrefRound(s, makeStrippedDeck(7, true, false, 0));
 }
@@ -1060,7 +1089,7 @@ void recordPrefBid(GameState& s, int seat, int code, std::vector<GameEvent>& ev)
     ev.push_back({GameEventKind::PhaseChanged, 255, seat, -1, 0.5f, code, s.statusNote});
     if (s.extra[2] == 0x07) {
         clearPileToArchive(s, 6, 7, ev);
-        s.statusNote = "All clerks passed. Entering Raspasy (avoid tricks; +2 Gora per trick).";
+        s.statusNote = "All players passed. Entering Raspasy (avoid tricks; +2 Gora per trick).";
         beginPrefTrickPlay(s);
         return;
     }
@@ -1202,7 +1231,7 @@ void finishPrefRound(GameState& s, std::vector<GameEvent>& ev) {
     }
     s.internalPhase = kPrefPhaseRoundOver;
     s.aiTurnPending = false;
-    s.phaseLabel = "Ledger Updated";
+    s.phaseLabel = "Score Updated";
     s.statusNote = summary;
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, s.score, summary});
     refreshPrefActions(s);
@@ -1446,10 +1475,11 @@ void dealDouDizhu(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
+    s.seatNames[2] = "East";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.036f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.45f, 0.0f, 0.018f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.45f, 0.0f, 0.018f, {}, "Brenda (Compliance)", 2},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.036f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.45f, 0.0f, 0.018f, {}, "West", 1},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.45f, 0.0f, 0.018f, {}, "East", 2},
         {PileRole::TrickCenter, PileFan::FanHorizontal, 0.50f, 0.48f, 0.038f, 0.0f, {}, "Active Play", -1},
         {PileRole::Reserve, PileFan::FanHorizontal, 0.50f, 0.14f, 0.055f, 0.0f, {}, "Landlord Kitty", -1},
         {PileRole::Discard, PileFan::Stacked, 0.87f, 0.82f, 0.0f, 0.0f, {}, "Cleared Plays", -1},
@@ -1821,10 +1851,10 @@ void dealBigTwo(GameState& s, GameId id, std::uint32_t seed) {
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.044f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.021f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "Brenda (Compliance)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.021f, {}, "Carl (Facilities)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.044f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.021f, {}, "West", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "North", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.021f, {}, "East", 3},
         {PileRole::TrickCenter, PileFan::FanHorizontal, 0.50f, 0.48f, 0.042f, 0.0f, {}, "Active Combination", -1},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.82f, 0.0f, 0.0f, {}, "Cleared Plays", -1},
     };
@@ -2086,10 +2116,10 @@ void dealZhengShangyou(GameState& s, GameId id, std::uint32_t seed) {
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.044f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.021f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "Brenda (Compliance)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.021f, {}, "Carl (Facilities)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.044f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.021f, {}, "West", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "North", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.021f, {}, "East", 3},
         {PileRole::TrickCenter, PileFan::FanHorizontal, 0.50f, 0.48f, 0.042f, 0.0f, {}, "Active Set", -1},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.82f, 0.0f, 0.0f, {}, "Cleared Sets", -1},
     };
@@ -2140,7 +2170,7 @@ void executeZhengPlay(GameState& s, int seat, const std::vector<int>& idx, std::
     if (s.piles[static_cast<std::size_t>(seat)].cards.empty()) {
         s.score = (seat == 0) ? 100 : 0;
         emitOutcome(s, (seat == 0) ? GameOutcome::Won : GameOutcome::Lost,
-                    "Shangyou Certified",
+                    "Shangyou (First Out)",
                     s.seatNames[static_cast<std::size_t>(seat)] + " attained Shangyou (first empty hand).", ev);
         return;
     }
@@ -2230,8 +2260,8 @@ std::optional<Move> hintZhengShangyou(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 33: Sheng Ji / Tractor (4-player partnership: You+Brenda vs Gary+Carl)
-// Gary+Carl = Bankers, You+Brenda = Defenders (target >= 40 of 100 pts); level = 2
+// GameId 33: Sheng Ji / Tractor (4-player partnership: You+North vs West+East)
+// West+East = Bankers, You+North = Defenders (target >= 40 of 100 pts); level = 2
 // Piles: 0..3=Hands 0..3, 4..7=Trick 0..3, 8=Discard
 // extra[0]=leader, extra[1]=leadEffSuit, extra[2]=tricksDone, extra[3]=defenderPts
 // -----------------------------------------------------------------------------
@@ -2279,15 +2309,15 @@ void dealShengJi(GameState& s, GameId id, std::uint32_t seed) {
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.044f, 0.0f, {}, "Operator (Defender)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.021f, {}, "Gary (Banker)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "Brenda (Partner)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.021f, {}, "Carl (Banker)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.044f, 0.0f, {}, "You (Defender)", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.021f, {}, "West (Banker)", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "North (Partner)", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.021f, {}, "East (Banker)", 3},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.59f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.38f, 0.48f, 0.0f, 0.0f, {}, "West", 1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.37f, 0.0f, 0.0f, {}, "North", 2},
         {PileRole::TrickCenter, PileFan::Stacked, 0.62f, 0.48f, 0.0f, 0.0f, {}, "East", 3},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.82f, 0.0f, 0.0f, {}, "Archived Tricks", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.82f, 0.0f, 0.0f, {}, "Discard", -1},
     };
     auto deck = makeStandardDeck(false, 0);
     s.rng.shuffle(deck);
@@ -2303,8 +2333,8 @@ void dealShengJi(GameState& s, GameId id, std::uint32_t seed) {
     s.internalPhase = kSjPhaseDeclare;
     s.activeSeat = 0;
     s.aiTurnPending = false;
-    s.phaseLabel = "Level 2 Trump Audit";
-    s.statusNote = "Level rank is 2. Declare a held 2 as Trump or confirm current Trump; Defenders (You+Brenda) seek >= 40 pts.";
+    s.phaseLabel = "Level 2 Trump Selection";
+    s.statusNote = "Level rank is 2. Declare a held 2 as Trump or confirm current Trump; Defenders (You+North) seek >= 40 pts.";
     refreshShengJiActions(s);
 }
 
@@ -2435,7 +2465,7 @@ bool applyShengJiDeclareMove(GameState& s, const Move& m) {
     s.activeSeat = 1;
     s.aiTurnPending = true;
     s.phaseLabel = std::string("Trump: ") + suitName(s.trumpSuit) + " (Lvl 2)";
-    s.statusNote = "Trump locked to " + std::string(suitName(s.trumpSuit)) + ". Gary (Banker) leads Trick 1.";
+    s.statusNote = "Trump locked to " + std::string(suitName(s.trumpSuit)) + ". West (Banker) leads Trick 1.";
     refreshShengJiActions(s);
     return true;
 }
@@ -2466,7 +2496,7 @@ bool stepShengJiAi(GameState& s, std::vector<GameEvent>& ev) {
             const bool won = (defPts >= 40);
             emitOutcome(s, won ? GameOutcome::Won : GameOutcome::Lost,
                         won ? "Level Promoted" : "Banker Retained",
-                        "Defenders (You + Brenda) captured " + std::to_string(defPts) +
+                        "Defenders (You + North) captured " + std::to_string(defPts) +
                             "/100 points (threshold: 40).",
                         ev);
             return true;

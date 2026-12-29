@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "bc98/bakery.h"
+#include "bakery_detail.h"
 
 #include <algorithm>
 #include <array>
@@ -11,78 +11,12 @@
 
 namespace bc98::detail {
 
-struct Color {
-    std::uint8_t r;
-    std::uint8_t g;
-    std::uint8_t b;
-    std::uint8_t a;
-};
-
-constexpr Color rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a = 255) noexcept {
-    return {r, g, b, a};
-}
-
-enum class TextAlign : std::uint8_t { Left, Center, Right };
-enum class PipMode : std::uint8_t { Solid, Outline, Dithered };
-
-enum class BlitFilter : std::uint8_t {
-    None = 0,
-    TintMultiply = 1,
-    RecolorMask = 2,
-    PhotocopyMono = 3,
-    DotMatrixDither = 4,
-    MicroficheNeg = 5,
-};
-
-struct BlitOptions {
-    BlitFilter filter{BlitFilter::None};
-    Color tint{255, 255, 255, 255};
-    Color bgColor{255, 255, 255, 255};
-    bool rot180{false};
-};
-
-struct FitRect {
-    int x;
-    int y;
-    int w;
-    int h;
-};
-
-RgbaImage makeImage(unsigned w, unsigned h, Color fill);
-Color shadeColor(Color c, int delta) noexcept;
-void blendPixel(RgbaImage& img, int x, int y, Color c) noexcept;
-std::uint32_t hash2D(int x, int y, std::uint32_t seed) noexcept;
-void fillRect(RgbaImage& img, int x, int y, int w, int h, Color c) noexcept;
-void strokeRect(RgbaImage& img, int x, int y, int w, int h, int t, Color c) noexcept;
-void fillRoundedRect(RgbaImage& img, float x, float y, float w, float h, float r, Color c) noexcept;
-void fillCircle(RgbaImage& img, float cx, float cy, float r, Color c) noexcept;
-void strokeCircle(RgbaImage& img, float cx, float cy, float r, float t, Color c) noexcept;
-void drawLine(RgbaImage& img, float ax, float ay, float bx, float by, float t, Color c) noexcept;
-void finalizeCardFrame(RgbaImage& img, Color border, float borderThick, float inset, float cornerR) noexcept;
-void drawSuitPip(RgbaImage& img, Suit suit, float cx, float cy, float radius, Color c, PipMode mode, bool flipY);
-void drawText5x7(RgbaImage& img, int x, int y, std::string_view text, int scale, Color c, TextAlign align, bool rot180) noexcept;
-void drawText8x12(RgbaImage& img, int x, int y, std::string_view text, int scale, Color c, TextAlign align, bool rot180) noexcept;
-std::string_view rankLabel(std::uint8_t rank) noexcept;
-std::string_view rankWord(std::uint8_t rank) noexcept;
-std::string_view suitWord(Suit suit) noexcept;
-std::string_view suitLetter(Suit suit) noexcept;
-std::shared_ptr<const RgbaImage> loadBakeryRaster(std::string_view relativePath);
-FitRect computeFitRect(unsigned srcW, unsigned srcH, int frameX, int frameY, int frameW, int frameH) noexcept;
-void blitImageResized(RgbaImage& dst, const RgbaImage& src, int dstX, int dstY,
-                      int dstW, int dstH, const BlitOptions& opts) noexcept;
-
 namespace {
 
 constexpr unsigned kW = CardMetrics::kCardWidth;
 constexpr unsigned kH = CardMetrics::kCardHeight;
 constexpr float kCardInset = 1.5f;
-constexpr float kCardCornerR = 5.0f;
-
-// Central portrait frame bounds (x=28..132, y=24..200).
-constexpr int kFrameX = 28;
-constexpr int kFrameY = 24;
-constexpr int kFrameW = 104;
-constexpr int kFrameH = 176;
+constexpr float kCardCornerR = 6.0f;
 
 struct PipPos {
     float x;
@@ -142,20 +76,16 @@ struct StyleTheme {
 };
 
 Color standardSuitColor(Card card) noexcept {
-    return card.isRed() ? rgb(184, 30, 36) : rgb(22, 26, 32);
-}
-
-Color motelSuitColor(Card card) noexcept {
-    return card.isRed() ? rgb(172, 38, 38) : rgb(32, 34, 38);
+    return card.isRed() ? rgb(187, 15, 32) : rgb(13, 21, 33);
 }
 
 Color fourColorSuitColor(Card card) noexcept {
-    if (card.isJoker()) return card.isRed() ? rgb(158, 38, 48) : rgb(40, 68, 102);
+    if (card.isJoker()) return card.isRed() ? rgb(186, 30, 38) : rgb(26, 86, 178);
     static constexpr std::array<Color, 4> kColors{{
-        rgb(40, 68, 102),  // Muted Slate Spades
-        rgb(168, 36, 46),  // Muted Crimson Hearts
-        rgb(46, 102, 54),  // Muted Green Clubs
-        rgb(174, 110, 26), // Muted Ochre Diamonds
+        rgb(24, 28, 34),   // Classic Black Spades
+        rgb(196, 28, 34),  // Classic Crimson Hearts
+        rgb(24, 118, 52),  // Tournament Green Clubs
+        rgb(26, 86, 178),  // Tournament Blue Diamonds
     }};
     return kColors[static_cast<std::size_t>(card.suit()) & 3u];
 }
@@ -180,53 +110,37 @@ bool hasPortraitArt(Card card) noexcept {
     return !courtAssetPath(card).empty();
 }
 
-// Condensed crisp playing-card "10" index (9*scale px wide, 10*scale px tall).
-void drawCondensedTen(RgbaImage& img, int cx, int y, int scale, Color c, bool rot180) noexcept {
-    static constexpr std::array<std::uint16_t, 10> kRows{{
-        0x19E, 0x1BF, 0x0B3, 0x0B3, 0x0B3,
-        0x0B3, 0x0B3, 0x0B3, 0x1BF, 0x19E,
-    }};
-    const int boxW = 9 * scale;
-    const int boxH = 10 * scale;
-    const int boxX = cx - boxW / 2;
-    const int boxY = rot180 ? (y + 2 * scale) : y;
-    for (int row = 0; row < 10; ++row) {
-        for (int col = 0; col < 9; ++col) {
-            if (((kRows[static_cast<std::size_t>(row)] >> (8 - col)) & 1u) == 0u) continue;
-            for (int sy = 0; sy < scale; ++sy) {
-                for (int sx = 0; sx < scale; ++sx) {
-                    const int lx = col * scale + sx;
-                    const int ly = row * scale + sy;
-                    const int px = boxX + (rot180 ? (boxW - 1 - lx) : lx);
-                    const int py = boxY + (rot180 ? (boxH - 1 - ly) : ly);
-                    blendPixel(img, px, py, c);
-                }
-            }
-        }
-    }
-}
-
-void drawCornerRank(RgbaImage& img, int cx, int y, std::uint8_t rank, Color c, bool rot180) noexcept {
+void drawCornerRankInto(RgbaImage& corner, float cx, float cy, std::uint8_t rank,
+                        float pxSize, int maxWidth, Color ink) {
     if (rank == 10u) {
-        drawCondensedTen(img, cx, y, 2, c, rot180);
+        drawCondensedTen(corner, cx, cy, pxSize, 0.78f, maxWidth, ink);
         return;
     }
-    drawText8x12(img, cx, y, rankLabel(rank), 2, c, TextAlign::Center, rot180);
+    drawTextCentered(corner, cx, cy, rankLabel(rank), pxSize, ink, maxWidth);
 }
 
-void drawCornerIndices(RgbaImage& img, Card card, Color ink, PipMode mode) {
-    drawCornerRank(img, 15, 10, card.rankValue(), ink, false);
-    drawSuitPip(img, card.suit(), 15.5f, 40.5f, 7.2f, ink, mode, false);
-    drawCornerRank(img, 145, 190, card.rankValue(), ink, true);
-    drawSuitPip(img, card.suit(), 144.5f, 183.5f, 7.2f, ink, mode, true);
-}
-
-void drawJokerCorners(RgbaImage& img, bool big, Color ink) noexcept {
-    const std::string_view prefix = big ? "B" : "S";
-    drawText8x12(img, 15, 10, prefix, 2, ink, TextAlign::Center, false);
-    drawText8x12(img, 15, 33, "J", 2, ink, TextAlign::Center, false);
-    drawText8x12(img, 145, 167, "J", 2, ink, TextAlign::Center, true);
-    drawText8x12(img, 145, 190, prefix, 2, ink, TextAlign::Center, true);
+void printIndices(RgbaImage& img, Card card, const StyleTheme& theme, int scale,
+                  bool large, bool textOnly) {
+    RgbaImage corner = makeImage(56 * scale, 100 * scale, rgb(0, 0, 0, 0));
+    const float cx = (large ? 29.f : 22.f) * scale;
+    const float cy = (large ? 32.f : 25.f) * scale;
+    const int width = (large ? 40 : 29) * scale;
+    const float size = (large ? 56.f : 41.f) * scale;
+    const float below = (large ? 75.f : 56.f) * scale;
+    if (card.isJoker()) {
+        drawTextCentered(corner, cx, cy, card.isRed() ? "B" : "S", size, theme.ink, width);
+        drawTextCentered(corner, cx, below, "J", size * .8f, theme.ink, width);
+    } else {
+        drawCornerRankInto(corner, cx, cy, card.rankValue(), size, width, theme.ink);
+        // Keep a solid index on the draft deck so the halftone never
+        // erases a suit in the exposed strip of an overlapping hand.
+        if (textOnly)
+            drawTextCentered(corner, cx, below, suitLetter(card.suit()), 32.f * scale, theme.ink, width);
+        else
+            drawSuitPip(corner, card.suit(), cx, below, (large ? 17.f : 11.8f) * scale,
+                        theme.ink, theme.pipMode == PipMode::Dithered ? PipMode::Solid : theme.pipMode, false);
+    }
+    compositeCornerMirrored(img, corner);
 }
 
 // ---------------------------------------------------------------------------
@@ -235,11 +149,11 @@ void drawJokerCorners(RgbaImage& img, bool big, Color ink) noexcept {
 
 void drawJokerSealFallback(RgbaImage& img, bool big, float cx, float cy, float r,
                            Color ink, Color accent, bool hollow) noexcept {
-    strokeCircle(img, cx, cy, r, big ? 2.4f : 1.6f, ink);
-    strokeCircle(img, cx, cy, r - 5.0f, 1.0f, accent);
+    strokeCircle(img, cx, cy, r, big ? 2.8f : 1.8f, ink);
+    strokeCircle(img, cx, cy, r - 6.0f, 1.2f, accent);
     if (!big) {
         const int halfBar = static_cast<int>(std::lround(r * 0.64f));
-        const int barH = std::max(4, static_cast<int>(std::lround(r * 0.36f)));
+        const int barH = std::max(5, static_cast<int>(std::lround(r * 0.36f)));
         if (hollow) strokeRect(img, static_cast<int>(cx) - halfBar, static_cast<int>(cy) - barH / 2, halfBar * 2, barH, 2, ink);
         else fillRect(img, static_cast<int>(cx) - halfBar, static_cast<int>(cy) - barH / 2, halfBar * 2, barH, ink);
         return;
@@ -247,39 +161,39 @@ void drawJokerSealFallback(RgbaImage& img, bool big, float cx, float cy, float r
     for (int i = 0; i < 8; ++i) {
         const float ang = static_cast<float>(i) * 0.78539816f;
         drawLine(img, cx + std::cos(ang) * (r - 2.0f), cy + std::sin(ang) * (r - 2.0f),
-                 cx + std::cos(ang) * (r + 5.0f), cy + std::sin(ang) * (r + 5.0f), 2.0f, accent);
+                 cx + std::cos(ang) * (r + 6.0f), cy + std::sin(ang) * (r + 6.0f), 2.2f, accent);
     }
     const float s = r * 0.48f;
-    strokeCircle(img, cx, cy, s, 1.6f, ink);
-    drawLine(img, cx - s, cy, cx + s, cy, 1.8f, ink);
-    drawLine(img, cx, cy - s, cx, cy + s, 1.8f, ink);
+    strokeCircle(img, cx, cy, s, 1.8f, ink);
+    drawLine(img, cx - s, cy, cx + s, cy, 2.0f, ink);
+    drawLine(img, cx, cy - s, cx, cy + s, 2.0f, ink);
 }
 
 void drawCourtCrownFallback(RgbaImage& img, std::uint8_t rank, int cx, int baseY, Color ink, Color accent) noexcept {
     if (rank == 13u) {
-        fillRect(img, cx - 22, baseY, 44, 5, accent);
-        drawLine(img, static_cast<float>(cx - 22), static_cast<float>(baseY),
-                 static_cast<float>(cx - 24), static_cast<float>(baseY - 12), 3.0f, accent);
+        fillRect(img, cx - 26, baseY, 52, 6, accent);
+        drawLine(img, static_cast<float>(cx - 26), static_cast<float>(baseY),
+                 static_cast<float>(cx - 29), static_cast<float>(baseY - 15), 3.4f, accent);
         drawLine(img, static_cast<float>(cx), static_cast<float>(baseY),
-                 static_cast<float>(cx), static_cast<float>(baseY - 15), 3.0f, accent);
-        drawLine(img, static_cast<float>(cx + 22), static_cast<float>(baseY),
-                 static_cast<float>(cx + 24), static_cast<float>(baseY - 12), 3.0f, accent);
-        fillCircle(img, static_cast<float>(cx), static_cast<float>(baseY - 16), 2.2f, ink);
+                 static_cast<float>(cx), static_cast<float>(baseY - 18), 3.4f, accent);
+        drawLine(img, static_cast<float>(cx + 26), static_cast<float>(baseY),
+                 static_cast<float>(cx + 29), static_cast<float>(baseY - 15), 3.4f, accent);
+        fillCircle(img, static_cast<float>(cx), static_cast<float>(baseY - 20), 2.8f, ink);
     } else if (rank == 12u) {
-        drawLine(img, static_cast<float>(cx - 20), static_cast<float>(baseY + 2),
-                 static_cast<float>(cx + 20), static_cast<float>(baseY + 2), 2.5f, accent);
-        drawLine(img, static_cast<float>(cx - 18), static_cast<float>(baseY + 2),
-                 static_cast<float>(cx - 12), static_cast<float>(baseY - 10), 2.2f, accent);
-        drawLine(img, static_cast<float>(cx - 12), static_cast<float>(baseY - 10),
-                 static_cast<float>(cx), static_cast<float>(baseY - 2), 2.2f, accent);
-        drawLine(img, static_cast<float>(cx), static_cast<float>(baseY - 2),
-                 static_cast<float>(cx + 12), static_cast<float>(baseY - 10), 2.2f, accent);
-        drawLine(img, static_cast<float>(cx + 12), static_cast<float>(baseY - 10),
-                 static_cast<float>(cx + 18), static_cast<float>(baseY + 2), 2.2f, accent);
-        fillCircle(img, static_cast<float>(cx), static_cast<float>(baseY - 13), 2.6f, accent);
+        drawLine(img, static_cast<float>(cx - 24), static_cast<float>(baseY + 2),
+                 static_cast<float>(cx + 24), static_cast<float>(baseY + 2), 2.8f, accent);
+        drawLine(img, static_cast<float>(cx - 22), static_cast<float>(baseY + 2),
+                 static_cast<float>(cx - 14), static_cast<float>(baseY - 12), 2.4f, accent);
+        drawLine(img, static_cast<float>(cx - 14), static_cast<float>(baseY - 12),
+                 static_cast<float>(cx), static_cast<float>(baseY - 3), 2.4f, accent);
+        drawLine(img, static_cast<float>(cx), static_cast<float>(baseY - 3),
+                 static_cast<float>(cx + 14), static_cast<float>(baseY - 12), 2.4f, accent);
+        drawLine(img, static_cast<float>(cx + 14), static_cast<float>(baseY - 12),
+                 static_cast<float>(cx + 22), static_cast<float>(baseY + 2), 2.4f, accent);
+        fillCircle(img, static_cast<float>(cx), static_cast<float>(baseY - 16), 3.0f, accent);
     } else {
-        fillRoundedRect(img, static_cast<float>(cx - 20), static_cast<float>(baseY - 12), 40.0f, 11.0f, 3.0f, ink);
-        fillRect(img, cx - 24, baseY - 2, 48, 3, accent);
+        fillRoundedRect(img, static_cast<float>(cx - 24), static_cast<float>(baseY - 14), 48.0f, 13.0f, 3.5f, ink);
+        fillRect(img, cx - 28, baseY - 2, 56, 4, accent);
     }
 }
 
@@ -288,299 +202,238 @@ void drawPortraitFallback(RgbaImage& img, Card card, int fx, int fy, int fw, int
     const int cy = fy + fh / 2;
     fillRect(img, fx, fy, fw, fh, theme.mat);
     strokeRect(img, fx, fy, fw, fh, 1, theme.frameBorder);
-    strokeRect(img, fx + 3, fy + 3, fw - 6, fh - 6, 1, theme.accent);
+    strokeRect(img, fx + 4, fy + 4, fw - 8, fh - 8, 1, theme.accent);
     if (card.isJoker()) {
         const bool big = card.rank() == Rank::BigJoker;
         const bool hollow = (theme.pipMode == PipMode::Outline);
-        drawJokerSealFallback(img, big, static_cast<float>(cx), static_cast<float>(cy - 22),
-                              std::min(22.0f, static_cast<float>(fw) * 0.24f), theme.ink, theme.accent, hollow);
-        drawText8x12(img, cx, cy + 16, big ? "BIG" : "SMALL", 1, theme.ink, TextAlign::Center, false);
-        drawText5x7(img, cx, cy + 34, "JOKER", 1, theme.accent, TextAlign::Center, false);
+        drawJokerSealFallback(img, big, static_cast<float>(cx), static_cast<float>(cy - 26),
+                              std::min(28.0f, static_cast<float>(fw) * 0.24f), theme.ink, theme.accent, hollow);
+        drawTextCentered(img, static_cast<float>(cx), static_cast<float>(cy + 26), big ? "BIG" : "SMALL", 22.0f, theme.ink, fw - 18);
+        drawTextCentered(img, static_cast<float>(cx), static_cast<float>(cy + 52), "JOKER", 18.0f, theme.accent, fw - 18);
         return;
     }
     if (card.rank() == Rank::Ace && card.suit() == Suit::Spades) {
-        const float r = std::min(34.0f, static_cast<float>(fw) * 0.34f);
-        strokeCircle(img, static_cast<float>(cx), static_cast<float>(cy), r + 7.0f, 1.5f, theme.accent);
-        strokeCircle(img, static_cast<float>(cx), static_cast<float>(cy), r + 3.0f, 1.0f, theme.ink);
+        const float r = std::min(42.0f, static_cast<float>(fw) * 0.34f);
+        strokeCircle(img, static_cast<float>(cx), static_cast<float>(cy), r + 9.0f, 1.8f, theme.accent);
+        strokeCircle(img, static_cast<float>(cx), static_cast<float>(cy), r + 4.0f, 1.2f, theme.ink);
         drawSuitPip(img, Suit::Spades, static_cast<float>(cx), static_cast<float>(cy), r, theme.ink, theme.pipMode, false);
         return;
     }
-    fillRect(img, fx + 4, cy, fw - 8, 1, theme.frameBorder);
-    drawCourtCrownFallback(img, card.rankValue(), cx, cy - 36, theme.ink, theme.accent);
-    drawText8x12(img, cx, cy - 26, rankLabel(card.rankValue()), 2, theme.ink, TextAlign::Center, false);
-    drawSuitPip(img, card.suit(), static_cast<float>(fx + 18), static_cast<float>(fy + fh - 22), 7.0f, theme.ink, theme.pipMode, true);
-    drawSuitPip(img, card.suit(), static_cast<float>(fx + fw - 18), static_cast<float>(fy + fh - 22), 7.0f, theme.ink, theme.pipMode, true);
-    drawText5x7(img, cx, cy + 16, rankWord(card.rankValue()), 1, theme.ink, TextAlign::Center, false);
-    drawText5x7(img, cx, cy + 30, suitWord(card.suit()), 1, theme.accent, TextAlign::Center, false);
+    fillRect(img, fx + 6, cy, fw - 12, 1, theme.frameBorder);
+    drawCourtCrownFallback(img, card.rankValue(), cx, cy - 44, theme.ink, theme.accent);
+    drawTextCentered(img, static_cast<float>(cx), static_cast<float>(cy - 18), rankLabel(card.rankValue()), 36.0f, theme.ink, fw - 24);
+    drawSuitPip(img, card.suit(), static_cast<float>(fx + 22), static_cast<float>(fy + fh - 26), 9.0f, theme.ink, theme.pipMode, true);
+    drawSuitPip(img, card.suit(), static_cast<float>(fx + fw - 22), static_cast<float>(fy + fh - 26), 9.0f, theme.ink, theme.pipMode, true);
+    drawTextCentered(img, static_cast<float>(cx), static_cast<float>(cy + 24), rankWord(card.rankValue()), 18.0f, theme.ink, fw - 18);
+    drawTextCentered(img, static_cast<float>(cx), static_cast<float>(cy + 46), suitWord(card.suit()), 15.0f, theme.accent, fw - 18);
 }
 
-void drawPortraitFrame(RgbaImage& img, Card card, int fx, int fy, int fw, int fh, const StyleTheme& theme) {
-    const std::string_view assetPath = courtAssetPath(card);
-    if (!assetPath.empty()) {
-        if (const auto raster = loadBakeryRaster(assetPath)) {
-            const FitRect fit = computeFitRect(raster->width, raster->height, fx + 1, fy + 1, fw - 2, fh - 2);
-            fillRect(img, fit.x, fit.y, fit.w, fit.h, theme.mat);
-            blitImageResized(img, *raster, fit.x, fit.y, fit.w, fit.h, theme.artOpts);
-            strokeRect(img, fit.x - 1, fit.y - 1, fit.w + 2, fit.h + 2, 1, theme.frameBorder);
-            return;
-        }
+void drawPortrait(RgbaImage& img, Card card, const StyleTheme& theme, int scale, bool large) {
+    const bool court = card.rankValue() >= 11 && card.rankValue() <= 13;
+    const int frameW = large ? 100 : (court ? 122 : 120);
+    const int frameH = large ? 176 : 214;
+    const int x = (200 - frameW) / 2;
+    const int y = (280 - frameH) / 2;
+    if (const auto raster = loadBakeryRaster(courtAssetPath(card))) {
+        const auto fit = computeFitRect(raster->width, raster->height, x * scale, y * scale,
+                                        frameW * scale, frameH * scale);
+        fillRect(img, fit.x, fit.y, fit.w, fit.h, theme.mat);
+        blitImageResized(img, *raster, fit.x, fit.y, fit.w, fit.h, theme.artOpts);
+        return;
     }
-    drawPortraitFallback(img, card, fx, fy, fw, fh, theme);
+    auto portrait = makeImage(frameW, frameH, theme.mat);
+    drawPortraitFallback(portrait, card, 0, 0, frameW, frameH, theme);
+    blitImageResized(img, portrait, x * scale, y * scale, frameW * scale, frameH * scale, {});
 }
 
-void drawStandardFaceBody(RgbaImage& img, Card card, const StyleTheme& theme) {
-    if (card.isJoker()) {
-        drawJokerCorners(img, card.rank() == Rank::BigJoker, theme.ink);
-        drawPortraitFrame(img, card, kFrameX, kFrameY, kFrameW, kFrameH, theme);
-        return;
-    }
-    drawCornerIndices(img, card, theme.ink, theme.pipMode);
-    if (hasPortraitArt(card)) {
-        drawPortraitFrame(img, card, kFrameX, kFrameY, kFrameW, kFrameH, theme);
-        return;
-    }
-    const std::uint8_t r = card.rankValue();
-    if (r == 1u) {
-        drawSuitPip(img, card.suit(), 80.0f, 112.0f, 29.0f, theme.ink, theme.pipMode, false);
+void drawPlainText(RgbaImage& img, Card card, Color ink, int scale, bool dark) {
+    const auto muted = dark ? rgb(181,193,208) : rgb(87,91,98);
+    for (int y : {89, 191})
+        fillRect(img, 32 * scale, y * scale, 136 * scale, scale, rgb(156, 154, 150));
+    drawTextCentered(img, 100 * scale, 115 * scale, rankWord(card.rankValue()), 30 * scale, ink, 148 * scale);
+    if (!card.isJoker())
+        drawTextCentered(img, 100 * scale, 141 * scale, "OF", 16 * scale, muted, 60 * scale);
+    const auto word = card.isJoker() ? "JOKER" : suitWord(card.suit());
+    drawTextCentered(img, 100 * scale, 166 * scale, word, 24 * scale, ink, 148 * scale);
+}
+
+void drawPips(RgbaImage& img, Card card, const StyleTheme& theme, int scale, bool large) {
+    const auto r = card.rankValue();
+    if (large || r == 1) {
+        drawSuitPip(img, card.suit(), 100 * scale, 140 * scale, (large ? 46 : 40) * scale,
+                    theme.ink, theme.pipMode, false);
         return;
     }
     const PipSpan span = layoutForRank(r);
-    const float pipR = (r >= 9u) ? 13.0f : 15.0f;
+    const float pipR = (r >= 9 ? 16.5f : 18.5f) * scale;
     for (std::size_t i = 0; i < span.size; ++i) {
-        const float px = 80.0f + span.data[i].x * 46.0f;
-        const float py = 112.0f + span.data[i].y * 68.0f;
+        const float px = (100.f + span.data[i].x * 55.f) * scale;
+        const float py = (140.f + span.data[i].y * 104.f) * scale;
         drawSuitPip(img, card.suit(), px, py, pipR, theme.ink, theme.pipMode, span.data[i].flip);
     }
 }
 
-// ---------------------------------------------------------------------------
-// 10 FaceStyle builders
-// ---------------------------------------------------------------------------
-
-RgbaImage faceStandard98(Card card) {
-    RgbaImage img = makeImage(kW, kH, rgb(255, 255, 255));
-    const Color ink = standardSuitColor(card);
-    const Color accent = card.isRed() ? rgb(196, 118, 114) : rgb(104, 112, 122);
-    const StyleTheme theme{ink, accent, rgb(255, 255, 255), rgb(52, 56, 62), PipMode::Solid, {}};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, rgb(64, 68, 74), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-RgbaImage facePlainTextMemo(Card card) {
-    RgbaImage img = makeImage(kW, kH, rgb(246, 244, 238));
-    const Color ink = card.isRed() ? rgb(148, 38, 36) : rgb(28, 32, 38);
-    fillRect(img, 10, 12, 140, 20, rgb(222, 220, 212));
-    drawText5x7(img, 80, 18, "MEMORANDUM", 1, rgb(42, 46, 52), TextAlign::Center, false);
-    fillRect(img, 10, 34, 140, 2, rgb(64, 68, 72));
-    const bool joker = card.isJoker();
-    const std::string corner = joker
-        ? std::string(rankLabel(card.rankValue()))
-        : (std::string(rankLabel(card.rankValue())) + std::string(suitLetter(card.suit())));
-    drawText8x12(img, 12, 40, corner, 1, ink, TextAlign::Left, false);
-    drawText8x12(img, 148, 200, corner, 1, ink, TextAlign::Right, true);
-    drawText8x12(img, 80, 78, rankWord(card.rankValue()), 2, ink, TextAlign::Center, false);
-    if (!joker) {
-        drawText5x7(img, 80, 110, "OF", 1, rgb(92, 96, 100), TextAlign::Center, false);
-    }
-    drawText8x12(img, 80, 126, joker ? "JOKER" : suitWord(card.suit()), 1, ink, TextAlign::Center, false);
-    fillRect(img, 20, 152, 120, 1, rgb(148, 146, 138));
-    strokeRect(img, 24, 164, 10, 10, 1, ink);
-    drawLine(img, 26.0f, 166.0f, 32.0f, 172.0f, 1.4f, ink);
-    drawLine(img, 32.0f, 166.0f, 26.0f, 172.0f, 1.4f, ink);
-    drawText5x7(img, 40, 166, "REF: " + corner, 1, rgb(56, 58, 62), TextAlign::Left, false);
-    drawText5x7(img, 80, 186, "NO GRAPHICS", 1, rgb(120, 118, 112), TextAlign::Center, false);
-    finalizeCardFrame(img, rgb(96, 98, 102), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-RgbaImage faceAccountingLedger(Card card) {
-    RgbaImage img = makeImage(kW, kH, rgb(236, 245, 235));
-    for (int y = 44; y < static_cast<int>(kH) - 10; y += 14) {
-        fillRect(img, 6, y, static_cast<int>(kW) - 12, 1, rgb(186, 210, 186));
-    }
-    fillRect(img, 112, 34, 1, static_cast<int>(kH) - 42, rgb(196, 120, 118));
-    fillRect(img, 115, 34, 1, static_cast<int>(kH) - 42, rgb(196, 120, 118));
-    fillRect(img, 8, 10, 144, 22, rgb(42, 82, 58));
-    drawText5x7(img, 16, 18, "ITEM", 1, rgb(236, 245, 235), TextAlign::Left, false);
-    drawText5x7(img, 134, 18, "DR/CR", 1, rgb(236, 245, 235), TextAlign::Center, false);
-    const Color ink = card.isRed() ? rgb(172, 32, 36) : rgb(24, 30, 28);
-    const std::string entry = card.isRed()
-        ? ("(" + std::string(rankLabel(card.rankValue())) + ")")
-        : std::string(rankLabel(card.rankValue()));
-    drawText8x12(img, 12, 38, entry, 1, ink, TextAlign::Left, false);
-    if (!card.isJoker()) {
-        drawSuitPip(img, card.suit(), 24.0f, 60.0f, 7.2f, ink, PipMode::Solid, false);
-        drawSuitPip(img, card.suit(), 134.0f, 108.0f, 12.0f, ink, PipMode::Solid, false);
-    }
-    if (hasPortraitArt(card)) {
-        const BlitOptions opts{BlitFilter::TintMultiply, rgb(236, 245, 235), rgb(236, 245, 235), false};
-        const StyleTheme theme{ink, rgb(84, 110, 92), rgb(236, 245, 235), rgb(64, 96, 74), PipMode::Solid, opts};
-        drawPortraitFrame(img, card, 38, 52, 68, 104, theme);
-    } else {
-        drawText8x12(img, 68, 92, entry, 3, ink, TextAlign::Center, false);
-    }
-    const std::string_view foot = card.isJoker() ? (card.isRed() ? "BIG JOKER" : "SMALL JOKER") : suitWord(card.suit());
-    drawText5x7(img, 68, 166, foot, 1, rgb(64, 78, 68), TextAlign::Center, false);
-    drawText8x12(img, 146, 194, entry, 1, ink, TextAlign::Right, true);
-    finalizeCardFrame(img, rgb(64, 96, 74), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-RgbaImage facePhotocopyMono(Card card) {
-    RgbaImage img = makeImage(kW, kH, rgb(240, 240, 238));
-    for (int y = 0; y < static_cast<int>(kH); ++y) {
-        for (int x = 0; x < static_cast<int>(kW); ++x) {
-            const int toner = static_cast<int>(hash2D(x, y, 4040) % 9u) - 4;
-            const int roller = (x < 14) ? -(14 - x) : 0;
-            blendPixel(img, x, y, shadeColor(rgb(240, 240, 238), toner + roller));
+// Night stock uses the same rank and suit masks, including the compressed
+// indices. Keep the coloured court illustrations on a small ivory inset.
+StyleTheme nightTheme(Card card, FaceStyle style) {
+    const Color pearl=rgb(241,241,231), coral=rgb(255,122,123);
+    Color ink=card.isRed() ? coral : pearl;
+    Color stock=rgb(39,49,65);
+    auto mode=PipMode::Solid;
+    BlitOptions art{BlitFilter::TintMultiply,rgb(231,222,202),stock};
+    switch (style) {
+    case FaceStyle::WarmIvory:
+    case FaceStyle::ClassicCream:
+        stock=style==FaceStyle::WarmIvory ? rgb(60,49,46) : rgb(58,44,33);
+        ink=card.isRed() ? rgb(255,141,122) : rgb(255,232,184);
+        art.tint=rgb(243,210,158);
+        break;
+    case FaceStyle::MonochromePrint:
+        stock=rgb(43,45,49);
+        ink=pearl;
+        if (card.isRed()) mode=PipMode::Outline;
+        art={BlitFilter::DarkInvert,ink,stock};
+        break;
+    case FaceStyle::DraftHalftone:
+        stock=rgb(47,46,48);
+        mode=PipMode::Dithered;
+        art={BlitFilter::HalftoneDither,ink,stock};
+        break;
+    case FaceStyle::FourColorDeck:
+        if (!card.isJoker()) {
+            if (card.suit()==Suit::Clubs) ink=rgb(108,227,167);
+            if (card.suit()==Suit::Diamonds) ink=rgb(116,190,255);
         }
+        break;
+    case FaceStyle::HighContrast:
+        stock=rgb(4,7,12);
+        ink=card.isRed() ? rgb(255,132,132) : rgb(255,255,255);
+        break;
+    default: break;
     }
-    const Color black = rgb(20, 20, 20);
-    const PipMode mode = card.isRed() ? PipMode::Outline : PipMode::Solid;
-    const BlitOptions opts{BlitFilter::PhotocopyMono, rgb(255, 255, 255), rgb(240, 240, 238), false};
-    const StyleTheme theme{black, rgb(92, 92, 92), rgb(240, 240, 238), rgb(28, 28, 28), mode, opts};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, rgb(28, 28, 28), 1.5f, kCardInset, kCardCornerR);
-    return img;
+    if (card.suit()==Suit::Spades && card.rank()==Rank::Ace)
+        art={BlitFilter::DarkInvert,ink,stock};
+    return {ink,shadeColor(ink,-40),stock,rgb(137,150,169),mode,art};
 }
 
-RgbaImage faceDotMatrixPrint(Card card) {
-    RgbaImage img = makeImage(kW, kH, rgb(234, 230, 217));
-    for (int y = 0; y < static_cast<int>(kH); ++y) {
-        if ((y & 1) == 1) fillRect(img, 0, y, static_cast<int>(kW), 1, rgb(222, 217, 204, 90));
+StyleTheme printTheme(Card card, FaceStyle style, bool dark) {
+    if (dark && style!=FaceStyle::DarkSlateDeck) return nightTheme(card,style);
+    const auto ink = standardSuitColor(card);
+    const auto stock = rgb(255, 255, 253);
+    const auto line = rgb(38, 42, 52);
+    const auto accent = card.isRed() ? rgb(178, 82, 86) : rgb(79, 91, 114);
+    switch (style) {
+    case FaceStyle::PlainTextDeck:
+        return {ink, accent, rgb(248, 247, 243), line, PipMode::Solid, {}};
+    case FaceStyle::WarmIvory:
+    case FaceStyle::ClassicCream: {
+        const auto mat = style == FaceStyle::WarmIvory ? rgb(246, 240, 224) : rgb(245, 233, 198);
+        return {card.isRed() ? rgb(168, 27, 34) : rgb(30, 28, 26), rgb(162, 134, 86), mat,
+                rgb(112, 99, 81), PipMode::Solid, {BlitFilter::TintMultiply, mat, mat}};
     }
-    for (int y = 14; y < static_cast<int>(kH); y += 18) {
-        fillCircle(img, 7.0f, y + 0.5f, 2.0f, rgb(186, 180, 166));
-        fillCircle(img, 153.0f, y + 0.5f, 2.0f, rgb(186, 180, 166));
+    case FaceStyle::MonochromePrint: {
+        const auto paper = rgb(242, 242, 240);
+        return {rgb(18, 20, 24), rgb(92, 94, 96), paper, line,
+                card.isRed() ? PipMode::Outline : PipMode::Solid, {BlitFilter::Monochrome, stock, paper}};
     }
-    const Color ink = card.isRed() ? rgb(124, 40, 38) : rgb(42, 44, 46);
-    const Color pulp = rgb(234, 230, 217);
-    const BlitOptions opts{BlitFilter::DotMatrixDither, ink, pulp, false};
-    const StyleTheme theme{ink, rgb(124, 120, 110), pulp, rgb(96, 92, 84), PipMode::Dithered, opts};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, rgb(110, 106, 96), 1.2f, kCardInset, kCardCornerR);
-    return img;
+    case FaceStyle::DraftHalftone: {
+        const auto paper = rgb(236, 232, 220);
+        const auto dye = card.isRed() ? rgb(144, 30, 35) : rgb(38, 40, 44);
+        return {dye, accent, paper, line, PipMode::Dithered, {BlitFilter::HalftoneDither, dye, paper}};
+    }
+    case FaceStyle::HighContrast:
+        return {card.isRed() ? rgb(206, 0, 16) : rgb(0, 0, 0), line,
+                rgb(255, 255, 255), rgb(0, 0, 0), PipMode::Solid, {}};
+    case FaceStyle::DarkSlateDeck: {
+        const auto slate = rgb(34, 38, 44);
+        const auto dye = card.isRed() ? rgb(255, 126, 118) : rgb(245, 247, 250);
+        return {dye, rgb(146, 154, 166), slate, rgb(134, 142, 154), PipMode::Solid,
+                {BlitFilter::DarkInvert, dye, slate}};
+    }
+    case FaceStyle::FourColorDeck: {
+        const auto dye = fourColorSuitColor(card);
+        return {dye, shadeColor(dye, 60), rgb(253, 253, 251), dye, PipMode::Solid, {}};
+    }
+    default:
+        return {ink, accent, stock, line, PipMode::Solid, {}};
+    }
 }
 
-// Enum slot 5 (FaceStyle::IsoBlueprint): "Budget Motel Cream" in catalog.cpp.
-RgbaImage faceBudgetMotelCream(Card card) {
-    const Color cream = rgb(248, 241, 218);
-    RgbaImage img = makeImage(kW, kH, cream);
-    for (int y = 0; y < static_cast<int>(kH); ++y) {
-        for (int x = 0; x < static_cast<int>(kW); ++x) {
-            const float dx = (static_cast<float>(x) - 80.0f) / 80.0f;
-            const float dy = (static_cast<float>(y) - 112.0f) / 112.0f;
-            const int age = -static_cast<int>(std::lround((dx * dx + dy * dy) * 7.0f));
-            const int grain = static_cast<int>(hash2D(x, y, 5150) % 5u) - 2;
-            blendPixel(img, x, y, shadeColor(cream, age + grain));
+void tintStock(RgbaImage& img, Color base, FaceStyle style, int scale, bool dark) {
+    if (dark && style!=FaceStyle::DarkSlateDeck) {
+        // The burnish is registered to the top of the same 280-unit sheet
+        // on short bands and full faces so their exposed edges match.
+        if (style==FaceStyle::HighContrast) return;
+        for (unsigned y=0; y<img.height; ++y) {
+            const float dy=float(y)/(140*scale)-1;
+            for (unsigned x=0; x<img.width; ++x) {
+                const float dx=float(x)/(100*scale)-1;
+                const int grain=int(hash2D(x,y,5150u)%3)-1;
+                setPixel(img,x,y,shadeColor(base,grain+int(3-4*(dx*dx+dy*dy)-3*dy)));
+            }
         }
-    }
-    const Color ink = motelSuitColor(card);
-    const Color accent = card.isRed() ? rgb(186, 122, 112) : rgb(116, 112, 98);
-    const BlitOptions opts{BlitFilter::TintMultiply, cream, cream, false};
-    const StyleTheme theme{ink, accent, cream, rgb(118, 106, 84), PipMode::Solid, opts};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, rgb(134, 120, 94), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-RgbaImage faceArchivalIndexCard(Card card) {
-    const Color ivory = rgb(248, 244, 230);
-    RgbaImage img = makeImage(kW, kH, ivory);
-    fillRect(img, 6, 36, static_cast<int>(kW) - 12, 2, rgb(196, 72, 72));
-    for (int y = 52; y < static_cast<int>(kH) - 10; y += 15) {
-        fillRect(img, 6, y, static_cast<int>(kW) - 12, 1, rgb(162, 188, 208));
-    }
-    drawText5x7(img, 80, 12, "3X5 INDEX CARD", 1, rgb(130, 124, 114), TextAlign::Center, false);
-    const Color ink = card.isRed() ? rgb(168, 40, 40) : rgb(30, 38, 48);
-    const BlitOptions opts{BlitFilter::TintMultiply, ivory, ivory, false};
-    const StyleTheme theme{ink, rgb(156, 146, 132), ivory, rgb(124, 118, 104), PipMode::Solid, opts};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, rgb(138, 132, 118), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-RgbaImage faceDmvMicrofiche(Card card) {
-    const Color filmBg = rgb(36, 39, 38);
-    RgbaImage img = makeImage(kW, kH, filmBg);
-    for (int y = 0; y < static_cast<int>(kH); ++y) {
-        for (int x = 0; x < static_cast<int>(kW); ++x) {
-            const float dx = (static_cast<float>(x) - 80.0f) / 80.0f;
-            const float dy = (static_cast<float>(y) - 112.0f) / 112.0f;
-            const int vig = -static_cast<int>(std::lround((dx * dx + dy * dy) * 14.0f));
-            const int g = static_cast<int>(hash2D(x, y, 8080) % 5u) - 2;
-            blendPixel(img, x, y, shadeColor(rgb(42, 44, 42), vig + g));
-        }
-    }
-    const Color ink = card.isRed() ? rgb(228, 172, 92) : rgb(232, 224, 200);
-    const Color accent = rgb(142, 136, 120);
-    drawText5x7(img, 80, 10, "ROLL 98-04", 1, rgb(138, 134, 122), TextAlign::Center, false);
-    const BlitOptions opts{BlitFilter::MicroficheNeg, ink, filmBg, false};
-    const StyleTheme theme{ink, accent, filmBg, rgb(156, 150, 136), PipMode::Solid, opts};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, rgb(150, 144, 130), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-RgbaImage faceFourColorBinder(Card card) {
-    const Color stock = rgb(252, 252, 250);
-    RgbaImage img = makeImage(kW, kH, stock);
-    const Color ink = fourColorSuitColor(card);
-    fillRect(img, 2, 2, 4, static_cast<int>(kH) - 4, ink);
-    const StyleTheme theme{ink, shadeColor(ink, 68), stock, ink, PipMode::Solid, {}};
-    drawStandardFaceBody(img, card, theme);
-    finalizeCardFrame(img, shadeColor(ink, -20), 1.2f, kCardInset, kCardCornerR);
-    return img;
-}
-
-void drawLargeCornerIndex(RgbaImage& img, Card card, Color ink) {
-    const std::string_view label = rankLabel(card.rankValue());
-    if (card.isJoker()) {
-        drawText8x12(img, 12, 10, label, 2, ink, TextAlign::Left, false);
-        drawText8x12(img, 148, 190, label, 2, ink, TextAlign::Right, true);
         return;
     }
-    if (card.rankValue() == 10u) {
-        drawCondensedTen(img, 21, 10, 3, ink, false);
-        drawCondensedTen(img, 139, 178, 3, ink, true);
-    } else {
-        drawText8x12(img, 22, 10, label, 3, ink, TextAlign::Center, false);
-        drawText8x12(img, 138, 178, label, 3, ink, TextAlign::Center, true);
+    if (style == FaceStyle::FourColorDeck) {
+        return;
     }
-    drawSuitPip(img, card.suit(), 22.0f, 56.0f, 10.0f, ink, PipMode::Solid, false);
-    drawSuitPip(img, card.suit(), 138.0f, 168.0f, 10.0f, ink, PipMode::Solid, true);
+    if (style == FaceStyle::WarmIvory) {
+        strokeRect(img, 5 * scale, 5 * scale, 190 * scale, 270 * scale, scale, rgb(216, 206, 186));
+        return;
+    }
+    if (style != FaceStyle::ClassicCream && style != FaceStyle::MonochromePrint &&
+        style != FaceStyle::DraftHalftone && style != FaceStyle::DarkSlateDeck) return;
+    const float amp = style == FaceStyle::ClassicCream || style == FaceStyle::DarkSlateDeck ? 7.5f : 3.5f;
+    for (unsigned y = 0; y < img.height; ++y) {
+        const float dy = (2.f * y + 1.f) / img.height - 1.f;
+        for (unsigned x = 0; x < img.width; ++x) {
+            const float dx = (2.f * x + 1.f) / img.width - 1.f;
+            const int age = static_cast<int>(std::lround((dx * dx + dy * dy) * amp));
+            const int grain = static_cast<int>(hash2D(x, y, 5150u) % 5) - 2;
+            setPixel(img, x, y, shadeColor(base, grain - age));
+        }
+    }
 }
 
-RgbaImage faceLargePrintCompliance(Card card) {
-    RgbaImage img = makeImage(kW, kH, rgb(255, 255, 255));
-    const Color ink = standardSuitColor(card);
-    drawLargeCornerIndex(img, card, ink);
-    if (hasPortraitArt(card)) {
-        const Color accent = card.isRed() ? rgb(196, 118, 114) : rgb(104, 112, 122);
-        const StyleTheme theme{ink, accent, rgb(255, 255, 255), rgb(36, 40, 44), PipMode::Solid, {}};
-        drawPortraitFrame(img, card, 38, 42, 84, 140, theme);
-    } else {
-        drawSuitPip(img, card.suit(), 80.0f, 112.0f, 38.0f, ink, PipMode::Solid, false);
-    }
-    finalizeCardFrame(img, rgb(24, 28, 32), 2.0f, kCardInset, kCardCornerR);
+// When another card covers the body, set the index horizontally. This
+// keeps a suit visible even when a long stack has to close up.
+RgbaImage composeBand(Card card, FaceStyle style, int scale, bool dark) {
+    const auto t = printTheme(card, style, dark);
+    auto img = makeImage(kW * scale, 90 * scale, t.mat);
+    tintStock(img, t.mat, style, scale, dark);
+    const bool large = style == FaceStyle::LargePrintDeck;
+    const int y = (large ? 34 : 31) * scale;
+    const int cx = (large ? 32 : 27) * scale;
+    const int sx = (large ? 79 : 66) * scale;
+    drawCornerRankInto(img, cx, y, card.rankValue(), (large ? 61 : 50) * scale,
+                       (large ? 42 : 35) * scale, t.ink);
+    if (style == FaceStyle::PlainTextDeck)
+        drawTextCentered(img, sx, y, suitLetter(card.suit()), 42 * scale, t.ink, 36 * scale);
+    else
+        drawSuitPip(img, card.suit(), sx, y, (large ? 21 : 18) * scale, t.ink,
+                    t.pipMode == PipMode::Dithered ? PipMode::Solid : t.pipMode, false);
+    if (style == FaceStyle::FourColorDeck)
+        strokeRect(img, 5 * scale, 5 * scale, 190 * scale, 270 * scale, scale, shadeColor(t.ink, dark ? -74 : 90));
     return img;
 }
 
-using FaceFn = RgbaImage (*)(Card);
-
-constexpr std::array<FaceFn, static_cast<std::size_t>(FaceStyle::Count)> kFaceBuilders{{
-    faceStandard98,
-    facePlainTextMemo,
-    faceAccountingLedger,
-    facePhotocopyMono,
-    faceDotMatrixPrint,
-    faceBudgetMotelCream,
-    faceArchivalIndexCard,
-    faceDmvMicrofiche,
-    faceFourColorBinder,
-    faceLargePrintCompliance,
-}};
+RgbaImage composeFace(Card card, FaceStyle style, int scale, bool cut, bool dark) {
+    const StyleTheme theme = printTheme(card, style, dark);
+    auto img = makeImage(kW * scale, kH * scale, theme.mat);
+    const bool large = style == FaceStyle::LargePrintDeck;
+    const bool text = style == FaceStyle::PlainTextDeck;
+    tintStock(img, theme.mat, style, scale, dark);
+    printIndices(img, card, theme, scale, large, text);
+    if (text) drawPlainText(img, card, theme.ink, scale, dark);
+    else if (hasPortraitArt(card)) drawPortrait(img, card, theme, scale, large);
+    else drawPips(img, card, theme, scale, large);
+    if (style == FaceStyle::FourColorDeck)
+        strokeRect(img, 5 * scale, 5 * scale, 190 * scale, 270 * scale, scale, shadeColor(theme.ink, dark ? -74 : 90));
+    if (cut)
+        finalizeCardFrame(img, theme.frameBorder, style == FaceStyle::HighContrast ? 2.f : 1.2f,
+                          kCardInset, kCardCornerR);
+    return img;
+}
 
 } // namespace
 } // namespace bc98::detail
@@ -588,9 +441,16 @@ constexpr std::array<FaceFn, static_cast<std::size_t>(FaceStyle::Count)> kFaceBu
 namespace bc98 {
 
 RgbaImage bakeCardFace(Card card, FaceStyle style) {
-    const auto idx = static_cast<std::size_t>(style);
-    const auto fn = detail::kFaceBuilders[idx < detail::kFaceBuilders.size() ? idx : 0u];
-    return fn(card);
+    return detail::composeFace(card, style, 1, true, false);
+}
+
+RgbaImage printCardBand(Card card, FaceStyle style, unsigned width, unsigned height, bool dark) {
+    return detail::filterPlate(detail::composeBand(card, style, width > 156 ? 2 : 1, dark), width, height);
+}
+
+RgbaImage printCardFace(Card card, FaceStyle style, unsigned width, unsigned height, bool dark) {
+    const auto master = detail::composeFace(card, style, width > 156 ? 2 : 1, false, dark);
+    return detail::filterPlate(master, width, height);
 }
 
 } // namespace bc98

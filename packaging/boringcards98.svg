@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>BoringCards 98</title>
+  <rect x="9" y="26" width="112" height="86" rx="2" fill="#101820"/>
+  <path d="M5 21h113v87H5z" fill="#d4d0c8" stroke="#101820" stroke-width="2"/>
+  <path d="M7 106V23h108" stroke="#fff" stroke-width="2" fill="none"/>
+  <path fill="#000080" d="M10 26h103v13H10z"/>
+  <path fill="#fff" d="M14 30h37v2H14zm0 4h27v2H14z"/>
+  <path fill="#d4d0c8" d="M101 28h10v9h-10z"/>
+  <path stroke="#111" stroke-width="1.5" d="m103 30 6 5m0-5-6 5"/>
+  <path fill="#00583c" stroke="#112b22" stroke-width="2" d="M11 43h101v59H11z"/>
+  <g stroke="#101820" stroke-width="2.5" fill="#fffefa" stroke-linejoin="round">
+    <g transform="rotate(-17 50 79)">
+      <rect x="25" y="37" width="51" height="72" rx="4"/>
+      <path fill="#bd1130" stroke="none" d="M50 90 33 69C23 54 43 49 50 62 57 49 77 54 67 69z"/>
+      <path fill="#bd1130" stroke="none" d="M35 53 29 46Q30 40 35 44 40 40 41 46z"/>
+    </g>
+    <g transform="rotate(12 78 77)">
+      <rect x="53" y="41" width="51" height="72" rx="4"/>
+      <path fill="#141822" stroke="none" d="M78 55Q74 61 65 69C52 83 69 93 76 83L72 95H85L80 83C87 93 104 83 91 69Q82 61 78 55Z"/>
+      <path fill="#141822" stroke="none" fill-rule="evenodd" d="M57 57 61 46H65L69 57H66L65 54H61L60 57ZM62 52H64L63 48ZM88 97H91L92 100H96L97 97H100L96 108H92ZM93 102H95L94 106Z"/>
+    </g>
+  </g>
+</svg>

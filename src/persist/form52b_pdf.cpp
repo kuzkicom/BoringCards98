@@ -2,6 +2,8 @@
 #include "persist/form52b_pdf.h"
 
 #include "bc98/catalog.h"
+#include "bc98/guidance.h"
+#include <chrono>
 
 #include <nuski/pdf/pdf_writer.h>
 
@@ -263,4 +265,168 @@ bool exportForm52BPdf(const std::filesystem::path& outPath,
     return doc.writeToFile(outPath, error);
 }
 
+} // namespace bc98
+namespace bc98 {
+
+PrintSheet makeSheet(PrintKind kind, const GameState& state, const Summary& totals,
+                     double elapsedSeconds, int year, unsigned month) {
+    using std::to_string;
+    PrintSheet sheet;
+    const auto name=std::string(gameInfo(state.id).name);
+    const auto& stats=totals[static_cast<unsigned>(state.id)];
+    const auto field=[&sheet](float x,float y,float w,float h,std::string label,
+                             float pt=11,bool border=true,bool shade=false) {
+        sheet.fields.push_back({x,y,w,h,std::move(label),pt,border,shade});
+    };
+    const auto line=[&](float y, std::string text,float pt=12) {
+        field(33,y,546,pt+7,std::move(text),pt,false);
+    };
+    sheet.title=std::string(printNames[int(kind)]);
+    const auto deal="Deal #"+to_string(state.seed);
+    const auto date=localDate();
+    auto subject=name+"     /     "+deal+"     /     "+date;
+    if (kind==PrintKind::Statistics) subject="Personal records     /     All 40 games     /     "+date;
+    if (kind==PrintKind::Rules) subject=name+"     /     Rules of play";
+    if (kind==PrintKind::Calendar) {
+        constexpr const char* months[]{"January","February","March","April","May","June","July",
+                                       "August","September","October","November","December"};
+        month=std::clamp(month,1u,12u);
+        sheet.title=std::string(months[month-1])+" "+to_string(year);
+        subject="Daily deals     /     "+name;
+    }
+    line(24,"B O R I N G C A R D S    9 8                                     OFFICE COPY     /     FORM 52-"+to_string(1+int(kind)),10);
+    line(46,sheet.title,24);
+    line(81,subject,13);
+
+    auto record=[](auto n){return n ? std::to_string(n) : "-";};
+    auto fastest=[](const GameStats& s){return s.bestTimeMs ? formatDuration(double(s.bestTimeMs)/1000) : "-";};
+    switch (kind) {
+    case PrintKind::Scorecard: {
+        auto row=[&](float y,std::string a,std::string b,std::string c,std::string d) {
+            field(33,y,128,37,a,11,true,true);
+            field(161,y,145,37,b,13);
+            field(306,y,128,37,c,11,true,true);
+            field(434,y,145,37,d,13);
+        };
+        row(122,"Result",resultName(state.outcome),"Elapsed time",formatDuration(elapsedSeconds));
+        const bool casino=gameInfo(state.id).category==GameCategory::Casino;
+        row(159,"Moves",to_string(state.moves),casino ? "Bankroll":"Score",to_string(casino ? state.bankroll : state.score));
+        line(228,"Personal records",15);
+        row(260,"Games played",to_string(stats.played),"Games won",to_string(stats.won));
+        row(297,"Fastest win",fastest(stats),"Fewest moves",record(stats.bestMoves));
+        row(334,"Current streak",to_string(stats.currentStreak),"Longest streak",to_string(stats.bestStreak));
+        line(405,"Remarks",15);
+        for (int i=0;i<6;++i) field(33,437+34*i,546,34,"");
+        line(677,"Player  _____________________________       Verified by  _____________________________",11);
+        break;
+    }
+    case PrintKind::Statistics: {
+        auto row=[&](float y,std::array<std::string,8> labels,bool shade) {
+            constexpr float widths[]{171,48,42,55,60,55,54,61};
+            float x=33;
+            for (int i=0;i<8;++i) {
+                field(x,y,widths[i],15,labels[i],9.5f,true,shade);
+                x+=widths[i];
+            }
+        };
+        row(110,{"Game","Played","Won","Score","Fastest","Moves","Streak","Longest"},true);
+        int i=0;
+        for (const auto& game:allGames()) {
+            const auto& s=totals[static_cast<unsigned>(game.id)];
+            row(125+15*i,{std::string(game.name),to_string(s.played),to_string(s.won),
+                s.played ? to_string(s.bestScore) : "-",fastest(s),record(s.bestMoves),
+                to_string(s.currentStreak),to_string(s.bestStreak)},(i%2)==1);
+            ++i;
+        }
+        break;
+    }
+    case PrintKind::Rules: {
+        const auto manual=gameManual(state.id);
+        float y=120;
+        auto section=[&](const std::string& heading,const std::string& prose) {
+            field(33,y,546,24,heading,12,true,true);
+            y+=29;
+            std::istringstream words(prose);
+            std::string word,buf;
+            while (words>>word) {
+                if (buf.size()+word.size()>80) {
+                    line(y,buf); y+=17;
+                    buf.clear();
+                }
+                if (!buf.empty()) buf+=" ";
+                buf+=word;
+            }
+            if (!buf.empty()) line(y,buf);
+            y+=32;
+        };
+        section("Objective",manual.objective);
+        section("Card ranking",manual.cardRanking);
+        section("How to play",manual.turnFlow);
+        section("Special rules",manual.specialRules);
+        section("Controls",manual.controls+"  Use the arrow keys to choose a card or action. Press Enter to select or play. Escape cancels a selection.");
+        break;
+    }
+    case PrintKind::Calendar: {
+        using namespace std::chrono;
+        auto ym=std::chrono::year(year)/std::chrono::month(month);
+        const int first=weekday(sys_days(ym/1)).c_encoding();
+        const int days=unsigned((ym/last).day());
+        constexpr const char* weekdayNames[]{"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+        for (int i=0;i<7;++i) field(33+i*78,121,78,25,weekdayNames[i],11,true,true);
+        for (int i=0;i<42;++i) {
+            const int day=i-first+1;
+            const float x=33+78*(i%7),y=146+84*(i/7);
+            const bool valid=day>=1 && day<=days;
+            field(x,y,78,84,"",11,true,!valid);
+            if (!valid) continue;
+            field(x+2,y+4,74,21,to_string(day),14,false);
+            field(x+2,y+27,74,18,"#"+to_string(dailySeed(state.id,year,month,day)),11,false);
+            field(x+7,y+60,11,11,"");
+        }
+        line(674,"Use F3 to enter a deal number. Check off each day when you finish.",12);
+        break;
+    }
+    case PrintKind::Tournament: {
+        line(119,"Location  _____________________________       Organiser  ___________________________",11);
+        for (int i=0;i<=12;++i) {
+            const float y=161+i*38;
+            field(33,y,166,38,i ? to_string(i)+".":"Player",11,true,!i);
+            for (int r=0;r<4;++r) field(199+72*r,y,72,38,i ? "":"Round "+to_string(r+1),11,true,!i);
+            field(487,y,92,38,i ? "":"Total",11,true,!i);
+        }
+        line(678,"Winner   _____________________________       Signed  _____________________________",11);
+        break;
+    }
+    }
+    field(33,744,546,21,"BoringCards 98     /     Kuzki.com                                                                                     1 of 1",10,true,true);
+    return sheet;
+}
+
+bool exportSheet(const PrintSheet& sheet,const std::filesystem::path& path,
+                 const std::filesystem::path& fontPath,std::string* error) {
+    std::error_code ec;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(),ec);
+    if (ec || path.empty()) {
+        if (error) *error=ec ? ec.message() : "Empty file name.";
+        return false;
+    }
+    nuski::pdf::PdfOptions opts{};
+    opts.compressStreams=true;
+    opts.metadata.title="BoringCards 98 - "+sheet.title;
+    opts.metadata.author="Kuzki.com";
+    nuski::pdf::PdfDocument doc(opts);
+    const auto font=tryRegisterSansFont(doc,fontPath);
+    VectorRecording rec;
+    rec.width=kPageW;
+    rec.height=kPageH;
+    rec.background=kPaper;
+    for (const auto& f:sheet.fields) {
+        RectF r{f.x,f.y,f.width,f.height};
+        if (f.shaded) addFillRect(rec,r,kShadeLight);
+        if (f.border) addStrokeRect(rec,r,kRuleGray,.55f);
+        if (!f.text.empty()) addText(rec,f.x+5,f.y+f.height*.5f+f.fontSize*.35f,f.text,f.fontSize,font,kBlack);
+    }
+    doc.addPage(rec);
+    return doc.writeToFile(path,error);
+}
 } // namespace bc98

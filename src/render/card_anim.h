@@ -2,6 +2,7 @@
 #pragma once
 
 #include "bc98/card.h"
+#include "bc98/desktops.h"
 #include "bc98/game.h"
 
 #include <nuski/ui/animation.h>
@@ -70,8 +71,16 @@ public:
     static constexpr std::size_t kMaxCards = 108;
     static constexpr std::size_t kMaxTrailStamps = 360;
 
+    void setDesktop(DesktopStyle style) { desktop_=style; }
     void reset() noexcept;
-    void setReducedMotion(bool reduced) noexcept { reducedMotion_ = reduced; }
+    void setReducedMotion(bool reduced) noexcept {
+        reducedMotion_ = reduced;
+        if (reduced && cascadeActive_) {
+            trailStamps_.clear();
+            cascade_.clear();
+            stampProgress_ = 1.f;
+        }
+    }
     bool reducedMotion() const noexcept { return reducedMotion_; }
 
     // Synchronize visual targets to the authoritative GameState and layout positions.
@@ -110,6 +119,7 @@ private:
     std::vector<TrailStamp> trailStamps_;
     std::vector<CascadeCard> cascade_;
     bool reducedMotion_{false};
+    DesktopStyle desktop_{};
     bool cascadeActive_{false};
     float cascadeSpawnTimer_{0.0f};
     std::size_t cascadeNextIdx_{0};

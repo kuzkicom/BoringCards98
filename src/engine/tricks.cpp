@@ -59,10 +59,10 @@ void sortHandCards(std::vector<Card>& cards) {
 
 void setupFourSeatPiles(GameState& s, bool includeStock, const char* stockLabel) {
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.048f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.022f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "Brenda (Compliance)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.022f, {}, "Carl (Facilities)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.048f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.022f, {}, "West", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.026f, 0.0f, {}, "North", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.022f, {}, "East", 3},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.59f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.38f, 0.48f, 0.0f, 0.0f, {}, "West", 1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.37f, 0.0f, 0.0f, {}, "North", 2},
@@ -204,9 +204,9 @@ int heartsPassTarget(int seat, int roundNumber) noexcept {
 
 const char* heartsPassLabel(int roundNumber) noexcept {
     const int mode = roundNumber % 4;
-    if (mode == 1) return "Left to Gary";
-    if (mode == 2) return "Right to Carl";
-    if (mode == 3) return "Across to Brenda";
+    if (mode == 1) return "Left to West";
+    if (mode == 2) return "Right to East";
+    if (mode == 3) return "Across to North";
     return "Hold (No Pass)";
 }
 
@@ -427,7 +427,7 @@ void finalizeHeartsMatch(GameState& s, std::vector<GameEvent>& ev) {
     const int ties = static_cast<int>(std::count(s.seatScores.begin(), s.seatScores.end(), lowest));
     GameOutcome out = GameOutcome::Lost;
     if (s.seatScores[0] == lowest) out = (ties == 1) ? GameOutcome::Won : GameOutcome::Draw;
-    const std::string msg = "Procedure 18 concluded at " + std::to_string(s.seatScores[0]) +
+    const std::string msg = "Hearts concluded at " + std::to_string(s.seatScores[0]) +
                             " penalty pts (lowest: " + std::to_string(lowest) + ").";
     emitFinalOutcome(s, out, "Match Concluded", msg, ev);
 }
@@ -443,8 +443,8 @@ void finishHeartsRound(GameState& s, std::vector<GameEvent>& ev) {
     s.phaseLabel = "Round Tabulated";
     s.statusNote = (moonSeat >= 0)
                        ? (s.seatNames[static_cast<std::size_t>(moonSeat)] +
-                          " SHOT THE MOON! +26 assessed to all other colleagues.")
-                       : ("Round " + std::to_string(s.roundNumber) + " filed. Your total: " +
+                          " SHOT THE MOON! +26 added to all opponents.")
+                       : ("Round " + std::to_string(s.roundNumber) + " complete. Your total: " +
                           std::to_string(s.seatScores[0]) + " pts.");
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, s.score, s.statusNote});
     refreshHeartsActions(s);
@@ -659,9 +659,9 @@ void startSpadesRound(GameState& s, std::vector<Card> deck) {
     s.internalPhase = kSpadesPhaseBid;
     s.activeSeat = (s.extra[2] + 1) % 4;
     s.aiTurnPending = (s.activeSeat != 0);
-    s.phaseLabel = "Quota Bidding";
+    s.phaseLabel = "Bidding";
     s.statusNote = "Round " + std::to_string(s.roundNumber) +
-                   ": Submit trick quota bids (You + Brenda vs Gary + Carl).";
+                   ": Enter trick bids (You + North vs West + East).";
     refreshSpadesActions(s);
 }
 
@@ -831,21 +831,21 @@ void finishSpadesRound(GameState& s, std::vector<GameEvent>& ev) {
     const int them = s.seatScores[1];
     if ((us >= 200 || them >= 200) && us != them) {
         const GameOutcome out = (us > them) ? GameOutcome::Won : GameOutcome::Lost;
-        const std::string msg = "Spades concluded: You+Brenda " + std::to_string(us) +
-                                " vs Gary+Carl " + std::to_string(them) + ".";
+        const std::string msg = "Spades concluded: You+North " + std::to_string(us) +
+                                " vs West+East " + std::to_string(them) + ".";
         emitFinalOutcome(s, out, "Match Concluded", msg, ev);
         return;
     }
     if (s.roundNumber >= 12) {
         const GameOutcome out = (us > them) ? GameOutcome::Won : (us < them ? GameOutcome::Lost : GameOutcome::Draw);
-        emitFinalOutcome(s, out, "Audit Limit", "Spades 12-round limit reached.", ev);
+        emitFinalOutcome(s, out, "Round Limit", "Spades 12-round limit reached.", ev);
         return;
     }
     s.internalPhase = kSpadesPhaseRoundOver;
     s.aiTurnPending = false;
     s.phaseLabel = "Round Tabulated";
-    s.statusNote = "You+Brenda: " + std::to_string(us) + " (" + std::to_string(s.extra[0]) +
-                   " bags) | Gary+Carl: " + std::to_string(them) + " (" + std::to_string(s.extra[1]) + " bags).";
+    s.statusNote = "You+North: " + std::to_string(us) + " (" + std::to_string(s.extra[0]) +
+                   " bags) | West+East: " + std::to_string(them) + " (" + std::to_string(s.extra[1]) + " bags).";
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, us, s.statusNote});
     refreshSpadesActions(s);
 }
@@ -1230,16 +1230,16 @@ void finishEuchreRound(GameState& s, std::vector<GameEvent>& ev) {
 
     if (s.seatScores[0] >= 10 || s.seatScores[1] >= 10) {
         const GameOutcome out = (s.seatScores[0] >= 10) ? GameOutcome::Won : GameOutcome::Lost;
-        const std::string msg = tag + " Final: You+Brenda " + std::to_string(s.seatScores[0]) +
-                                " vs Gary+Carl " + std::to_string(s.seatScores[1]) + ".";
+        const std::string msg = tag + " Final: You+North " + std::to_string(s.seatScores[0]) +
+                                " vs West+East " + std::to_string(s.seatScores[1]) + ".";
         emitFinalOutcome(s, out, "Match Concluded", msg, ev);
         return;
     }
     s.internalPhase = kEuchrePhaseRoundOver;
     s.aiTurnPending = false;
     s.phaseLabel = "Hand Tabulated";
-    s.statusNote = tag + " Score: You+Brenda " + std::to_string(s.seatScores[0]) +
-                   " vs Gary+Carl " + std::to_string(s.seatScores[1]) + ".";
+    s.statusNote = tag + " Score: You+North " + std::to_string(s.seatScores[0]) +
+                   " vs West+East " + std::to_string(s.seatScores[1]) + ".";
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, s.score, s.statusNote});
     refreshEuchreActions(s);
 }
@@ -1645,15 +1645,15 @@ void finishOhHellRound(GameState& s, std::vector<GameEvent>& ev) {
         }
         const GameOutcome out =
             (s.seatScores[0] == best) ? (ties == 1 ? GameOutcome::Won : GameOutcome::Draw) : GameOutcome::Lost;
-        const std::string msg = "Oh Hell 7-round schedule concluded. Your compliance score: " +
+        const std::string msg = "Oh Hell 7-round match complete. Your score: " +
                                 std::to_string(s.seatScores[0]) + " (high: " + std::to_string(best) + ").";
-        emitFinalOutcome(s, out, "Schedule Concluded", msg, ev);
+        emitFinalOutcome(s, out, "Match Complete", msg, ev);
         return;
     }
     s.internalPhase = kOhPhaseRoundOver;
     s.aiTurnPending = false;
-    s.phaseLabel = "Round Tabulated";
-    s.statusNote = "Round " + std::to_string(s.roundNumber) + "/7 filed. Your total: " +
+    s.phaseLabel = "Round Scored";
+    s.statusNote = "Round " + std::to_string(s.roundNumber) + "/7 complete. Your total: " +
                    std::to_string(s.seatScores[0]) + " pts.";
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, s.score, s.statusNote});
     refreshOhHellActions(s);

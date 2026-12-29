@@ -149,12 +149,42 @@ void syncSingleTrackVoice(AudioEngine& engine, const ClipArray& clips,
     voiceSlot = engine.play(id, opts);
 }
 
+// Short, non-musical key switch and case resonance transients. Synthesize once,
+// with a different material and spring return time for each desktop.
+nuski::audio::AudioClip switchSound(unsigned style, bool notice) {
+    constexpr float modes[]{1160,1740,1260,890,730,525,1420,1030,615,970};
+    nuski::audio::AudioClip clip;
+    const float hz=modes[style]*(notice ? .78f : 1.f);
+    const float decay=notice ? 26.f+style*1.7f : 113.f+style*5.f;
+    const auto frames=static_cast<unsigned>(clip.sampleRate*(notice ? .29f : .085f));
+    clip.samples.resize(2*frames);
+    Rng noise(56+style);
+    float last=0;
+    for (unsigned i=0; i<frames; ++i) {
+        const float t=static_cast<float>(i)/clip.sampleRate;
+        const float u=std::max(0.f,t-(notice ? .071f : .012f+.0011f*style));
+        const float grit=noise.uniform(2001)*.001f-1.f;
+        const float transient=(grit-last)*(.17f*std::exp(-450*t)+(u>0 ? .09f*std::exp(-370*u) : 0.f));
+        const float w=6.2831853f*hz;
+        const auto shell=[&](float a) {
+            return (.18f*std::sin(a*w)+.085f*std::sin(a*w*2.57f))*std::exp(-decay*a);
+        };
+        clip.samples[2*i]=clip.samples[2*i+1]=transient+shell(t)+.5f*shell(u);
+        last=grit;
+    }
+    return clip;
+}
+
 } // namespace
 
 SoundDirector::SoundDirector(const std::filesystem::path& audioDir)
     : engine_(makeEngineOptions()) {
     clips_.fill(kInvalidClipId);
     ambienceVoices_.fill(kInvalidVoiceId);
+    for (unsigned i=0;i<desktops.size();++i) {
+        clicks_[i]=engine_.registerClip(switchSound(i,false));
+        notices_[i]=engine_.registerClip(switchSound(i,true));
+    }
     engine_.setBusGain(AudioBus::Master, masterVol_);
     engine_.setBusGain(AudioBus::Sfx, sfxVol_);
     engine_.setBusGain(AudioBus::Ui, sfxVol_);
@@ -200,6 +230,10 @@ void SoundDirector::onEvents(std::span<const GameEvent> events) {
     std::uint32_t dealBurstIdx = 0u;
     for (const GameEvent& ev : events) {
         const float pan = panForNormX(ev.normX);
+        if (ev.kind == GameEventKind::Victory && desktop_ != DesktopStyle::Win98) {
+            playNotice();
+            continue;
+        }
         if (const auto* spec = findSimpleSpec(ev.kind)) {
             if (spec->resetStreak) foundationStreak_ = 0u;
             const float p = nextJitterPitch(spec->basePitch, spec->jitter);
@@ -223,7 +257,15 @@ void SoundDirector::onEvents(std::span<const GameEvent> events) {
     }
 }
 
+void SoundDirector::playNotice() {
+    (void)engine_.play(notices_[static_cast<unsigned>(desktop_)],makePlayOpts(AudioBus::Ui,.85f,0,1));
+}
+
 void SoundDirector::playUiClick() {
+    if (desktop_ != DesktopStyle::Win98) {
+        (void)engine_.play(clicks_[static_cast<unsigned>(desktop_)],makePlayOpts(AudioBus::Ui,.85f,0,1));
+        return;
+    }
     triggerCue(engine_, clips_, SoundCue::UiClick,
                makePlayOpts(AudioBus::Ui, 0.72f, 0.0f, nextJitterPitch(1.0f, 0.025f), 0u, 160u));
 }

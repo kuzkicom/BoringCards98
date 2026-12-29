@@ -104,24 +104,25 @@ void snapVisualImmediate(CardVisual& v, nuski::gfx::Vec2 pos, float rot, float e
 
 void initDealtVisual(CardVisual& v, nuski::gfx::Vec2 dealOrigin, nuski::gfx::Vec2 targetPos,
                      float targetRot, float targetElev, float targetFlip, std::size_t dealOrder) noexcept {
-    const double delay = std::min(0.34, static_cast<double>(dealOrder) * 0.0075);
+    const double delay = std::min(.42, static_cast<double>(dealOrder) * .010);
     v.pos = nuski::ui::Spring2D(dealOrigin, targetPos, {}, kPosOmega, kPosDamping);
     v.posElapsed = -delay;
     v.rot = nuski::ui::SpringSolver(targetRot * 0.25f, targetRot, 0.0f, kRotOmega, kRotDamping);
     v.rotElapsed = -delay;
     v.elevation = nuski::ui::SpringSolver(0.35f, targetElev, 0.0f, kElevOmega, kElevDamping);
     v.elevElapsed = -delay;
-    v.flip = nuski::ui::SpringSolver(targetFlip, targetFlip, 0.0f, kFlipOmega, kFlipDamping);
-    v.flipElapsed = 0.0;
+    // Leave the shoe face down, turning the card in flight on its way to the table.
+    v.flip = nuski::ui::SpringSolver(0.f, targetFlip, 0.f, kFlipOmega, kFlipDamping);
+    v.flipElapsed = targetFlip > 0 ? -delay - .022 : 0.;
     v.wiggle = nuski::ui::SpringSolver(0.0f, 0.0f, 0.0f, kWiggleOmega, kWiggleDamping);
     v.wiggleElapsed = 0.0;
     v.curX = dealOrigin.x;
     v.curY = dealOrigin.y;
     v.curRot = targetRot * 0.25f;
     v.curElev = 0.35f;
-    v.curFlip = targetFlip;
+    v.curFlip = 0.f;
     v.curWiggle = 0.0f;
-    v.displayFaceUp = (targetFlip >= kHalfPi);
+    v.displayFaceUp = false;
     v.scaleX = 1.0f;
 }
 
@@ -203,7 +204,8 @@ std::vector<Card> collectCascadeCards(const GameState& state) {
             const bool isFound = (pile.role == PileRole::Foundation);
             if ((pass == 0) != isFound) continue;
             for (auto it = pile.cards.rbegin(); it != pile.cards.rend(); ++it) {
-                cards.push_back(it->flipped(true));
+                if (!it->faceUp()) continue;
+                cards.push_back(*it);
                 if (cards.size() >= 54) return cards;
             }
         }
@@ -212,12 +214,24 @@ std::vector<Card> collectCascadeCards(const GameState& state) {
     return cards;
 }
 
+std::vector<Card> previewDeck() {
+    std::vector<Card> cards;
+    cards.reserve(52);
+    for (int rank = 13; rank > 0; --rank) {
+        for (auto suit : {Suit::Spades, Suit::Hearts, Suit::Clubs, Suit::Diamonds})
+            cards.push_back(Card::make(suit, static_cast<Rank>(rank), true));
+    }
+    return cards;
+}
+
 CascadeCard buildCascadeCard(Card c, std::size_t idx, const std::array<CardVisual, 108>& visuals,
+                             bool preview,
                              float tableW, float tableH, float cardW, float cardH) noexcept {
     CascadeCard cc{};
     cc.card = c;
     const std::uint8_t uid = c.uid();
-    if (uid < visuals.size() && visuals[uid].present) {
+    if (!preview && uid < visuals.size() && visuals[uid].present && visuals[uid].displayFaceUp &&
+        visuals[uid].card.sameIdentity(c)) {
         cc.x = std::clamp(visuals[uid].curX, 8.0f, std::max(8.0f, tableW - cardW - 8.0f));
         cc.y = std::clamp(visuals[uid].curY, 8.0f, std::max(8.0f, tableH - cardH - 8.0f));
     } else {
@@ -286,7 +300,7 @@ void syncOneCardVisual(CardVisual& v, const GameState& state, const Pile& pile, 
     const float targetElev = v.isSelected ? 0.22f : 0.0f;
     const float targetFlip = c.faceUp() ? kPi : 0.0f;
 
-    if (snap) {
+    if (snap || (!wasPresent && pile.role == PileRole::Stock && !c.faceUp())) {
         snapVisualImmediate(v, targetPos, targetRot, targetElev, targetFlip);
     } else if (!wasPresent) {
         initDealtVisual(v, dealOrigin, targetPos, targetRot, targetElev, targetFlip, dealOrder++);
@@ -377,10 +391,27 @@ void CardAnimController::startVictoryCascade(const GameState& state, float table
     }
 
     stampProgress_ = 0.0f;
-    const auto cards = collectCascadeCards(state);
+    // A preview must never disclose the order or position of a hidden card.
+    const bool preview = state.outcome != GameOutcome::Won;
+    const auto cards = preview ? previewDeck() : collectCascadeCards(state);
     cascade_.reserve(cards.size());
     for (std::size_t i = 0; i < cards.size(); ++i) {
-        cascade_.push_back(buildCascadeCard(cards[i], i, visuals_, tableW, tableH, cardW, cardH));
+        auto cc=buildCascadeCard(cards[i],i,visuals_,preview,tableW,tableH,cardW,cardH);
+        const float sign=i%2 ? 1.f : -1.f;
+        const float lane=static_cast<float>(i%7)/6;
+        switch (desktop_) {
+        case DesktopStyle::BeOS: cc.vrot=sign*2.6f; cc.vy-=150; cc.vx*=1.4f; break;
+        case DesktopStyle::Mac: cc.vx=-155.f-lane*165; cc.vy=-130.f; cc.vrot=-.25f; break;
+        case DesktopStyle::KDE: cc.vrot=sign*4.6f; cc.vx=sign*(210+lane*160); break;
+        case DesktopStyle::CDE: cc.vx=sign*(90+lane*190); cc.vy=-260-lane*140; cc.vrot=sign*.6f; break;
+        case DesktopStyle::NeXT: cc.vx=-265; cc.vy=0; cc.rot=-.09f*lane; break;
+        case DesktopStyle::Warp: cc.vx*=1.85f; cc.vrot=sign*1.1f; break;
+        case DesktopStyle::Win31: cc.vx=-110-lane*70; cc.vy=20; break;
+        case DesktopStyle::Gnome: cc.vy=-400; cc.vrot=sign*1.75f; break;
+        case DesktopStyle::Solaris: cc.vx=sign*245; cc.vy=-100-220*lane; cc.vrot=sign*3.14f; break;
+        default: break;
+        }
+        cascade_.push_back(cc);
     }
     if (!cascade_.empty()) {
         cascade_[0].active = true;
@@ -495,8 +526,10 @@ bool CardAnimController::tickCascade(double dt, float tableW, float tableH, floa
     stampProgress_ = std::min(1.0f, stampProgress_ + dtF * 2.25f);
 
     cascadeSpawnTimer_ += dtF;
-    while (cascadeSpawnTimer_ >= kCascadeSpawnStep && cascadeNextIdx_ < cascade_.size()) {
-        cascadeSpawnTimer_ -= kCascadeSpawnStep;
+    const float delay = desktop_==DesktopStyle::Mac || desktop_==DesktopStyle::NeXT ? .17f :
+                        desktop_==DesktopStyle::Warp || desktop_==DesktopStyle::KDE ? .076f : kCascadeSpawnStep;
+    while (cascadeSpawnTimer_ >= delay && cascadeNextIdx_ < cascade_.size()) {
+        cascadeSpawnTimer_ -= delay;
         cascade_[cascadeNextIdx_++].active = true;
     }
 
@@ -509,7 +542,9 @@ bool CardAnimController::tickCascade(double dt, float tableW, float tableH, floa
     trailAccum_ += dtF;
     while (trailAccum_ >= kTrailStepSeconds) {
         trailAccum_ -= kTrailStepSeconds;
-        appendCascadeTrails(cascade_, trailStamps_, kMaxTrailStamps);
+        const auto limit=desktop_==DesktopStyle::NeXT ? 12u : desktop_==DesktopStyle::Mac ? 42u :
+                         desktop_==DesktopStyle::BeOS ? 95u : kMaxTrailStamps;
+        appendCascadeTrails(cascade_, trailStamps_, limit);
     }
     return stampMoving || anyCardLive;
 }

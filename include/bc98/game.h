@@ -3,6 +3,7 @@
 
 #include "bc98/card.h"
 #include "bc98/catalog.h"
+#include <span>
 
 #include <array>
 #include <cstdint>
@@ -133,13 +134,12 @@ struct GameState {
     std::array<int, 4> seatScores{};
     std::array<int, 4> seatBids{-1, -1, -1, -1};
     std::array<int, 4> seatTricks{};
-    std::array<std::string, 4> seatNames{
-        "Operator (You)", "Gary (Accounting)", "Brenda (Compliance)", "Carl (Facilities)"};
+    std::array<std::string, 4> seatNames{"You", "West", "North", "East"};
     Suit trumpSuit{Suit::Spades};
     bool hasTrump{false};
     bool aiTurnPending{false};
-    std::string phaseLabel{"Nominal"};
-    std::string statusNote{"Procedure initialized. Proceed at an unhurried pace."};
+    std::string phaseLabel{"Ready"};
+    std::string statusNote{"Deal ready."};
     std::vector<Pile> piles;
     // Indexed by Card::uid() (0..107, incl. Jokers 104..107) for scattered layouts.
     std::array<float, 108> scatterX{};
@@ -153,6 +153,15 @@ struct GameState {
     int internalPhase{0};
     int internalAux{0};
     std::array<int, 8> extra{};
+};
+
+// Append only successful engine transitions. AI ticks and history navigation
+// are explicit so playback never depends on the frame rate or a pointer path.
+struct Turn {
+    enum class Kind : std::uint8_t { Play, Computer, Complete, Undo, Redo };
+    Kind kind{};
+    Move move{};
+    bool operator==(const Turn&) const = default;
 };
 
 class CardEngine {
@@ -169,11 +178,14 @@ public:
     bool canAutoComplete() const;
     bool stepAutoComplete(std::vector<GameEvent>& outEvents);
     const GameState& state() const noexcept { return state_; }
+    const std::vector<Turn>& journal() const noexcept { return journal_; }
+    bool replayTurn(const Turn& turn);
+    bool restore(GameId id, std::uint32_t seed, std::span<const Turn> turns);
     std::size_t undoDepth() const noexcept { return undoStack_.size(); }
 
 private:
     static constexpr std::size_t kMaxHistory = 512;
-    void pushUndoSnapshot();
+    std::vector<Turn> journal_;
 
     GameState state_;
     std::vector<GameState> undoStack_;

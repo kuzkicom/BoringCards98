@@ -25,6 +25,8 @@ public:
     void setStyles(BackStyle back, FaceStyle face, FeltStyle felt);
     void setGuidedMode(bool enabled);
     void setReducedMotion(bool reduced);
+    void setReadOnly(bool on) noexcept { readOnly_=on; }
+    void setDesktop(DesktopStyle style) { anim_.setDesktop(style); }
 
     BackStyle backStyle() const noexcept { return backStyle_; }
     FaceStyle faceStyle() const noexcept { return faceStyle_; }
@@ -33,6 +35,9 @@ public:
 
     // Synchronize after any deal, move, undo, redo, or AI step.
     void syncState(const std::vector<GameEvent>& events, bool instant = false);
+    void beginAutoComplete();
+    void onCancel() override;
+    void onFocus(bool focused) override;
     void triggerHint();
     void clearHint();
     void triggerVictoryStampDemo();
@@ -50,6 +55,7 @@ public:
 
     nuski::gfx::SizeF measure(float availW, float availH) override;
     void arrange(nuski::gfx::RectF box) override;
+    nuski::window::CursorShape cursorShape() const override;
     void paint(nuski::gfx::Painter& p, nuski::ui::UiContext& c) override;
     bool onPointer(const nuski::window::PointerButtonEvent& e, nuski::ui::UiContext& c) override;
     bool onMove(const nuski::window::PointerMoveEvent& e, nuski::ui::UiContext& c) override;
@@ -70,6 +76,11 @@ private:
         bool primary{false};
     };
 
+    void syncFromEngine(const std::vector<GameEvent>& events, bool instant, bool continuing);
+    void resetInteraction();
+    bool keyboardMove(const nuski::window::KeyEvent&);
+    void drawKeyboardFocus(nuski::gfx::Painter&,nuski::ui::UiContext&);
+    void rebuildStops();
     void ensureAtlasSprites(nuski::ui::UiContext& c);
     void computeLayout();
     void computeCardDimensions(float& outW, float& outH) const noexcept;
@@ -85,16 +96,16 @@ private:
     void paintPileSlots(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
     void paintCribbageBoard(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
     void paintCards(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
-    void paintSingleCard(nuski::gfx::Painter& p, nuski::ui::UiContext& c, const CardVisual& v);
+    void paintSingleCard(nuski::gfx::Painter& p, nuski::ui::UiContext& c, const CardVisual& v, bool layered);
     void paintHoverTargetsAndHint(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
     void paintActionButtons(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
     void paintVictoryCascadeAndStamp(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
     void paintSeatHeaders(nuski::gfx::Painter& p, nuski::ui::UiContext& c);
 
     CardEngine* engine_{nullptr};
-    BackStyle backStyle_{BackStyle::ManilaFolder};
-    FaceStyle faceStyle_{FaceStyle::Standard98};
-    FeltStyle feltStyle_{FeltStyle::RegulationGreen98};
+    BackStyle backStyle_{BackStyle::EngravedBlue};
+    FaceStyle faceStyle_{FaceStyle::StandardClassic};
+    FeltStyle feltStyle_{FeltStyle::ClassicGreenBaize};
     bool guidedMode_{true};
 
     CardAnimController anim_;
@@ -108,18 +119,32 @@ private:
     float cardH_{112.0f};
     float lastLayoutW_{0.0f};
     float lastLayoutH_{0.0f};
+    bool darkPrint_{};
+    int printWidth_{0};
+    int printHeight_{0};
+    double resizeWait_{0.0};
 
-    // Atlas cache regions (re-checked per frame against current style key).
-    std::uint64_t bakedStyleKey_{0};
+    // Independent atlas cache tracking for table surface, back, and face style.
+    std::optional<BackStyle> bakedBackStyle_;
+    std::optional<FaceStyle> bakedFaceStyle_;
+    std::optional<FeltStyle> bakedFeltStyle_;
     std::optional<nuski::gfx::AtlasRegion> feltRegion_;
+    std::optional<nuski::gfx::AtlasRegion> vignetteRegion_;
     std::optional<nuski::gfx::AtlasRegion> backRegion_;
     std::array<std::optional<nuski::gfx::AtlasRegion>, 5> slotRegions_{};
     std::array<std::optional<nuski::gfx::AtlasRegion>, 108> faceRegions_{};
+    std::array<std::optional<nuski::gfx::AtlasRegion>, 108> bandRegions_{};
+
+    struct KeyStop { int pile{-1}, card{-1}, action{-1}; nuski::gfx::RectF box{}; };
+    std::vector<KeyStop> stops_;
+    int keyIndex_{-1};
+    bool readOnly_{};
 
     // Pointer / drag / hover state.
     int hoverPile_{-1};
     int hoverCardIdx_{-1};
     int hoverActionCode_{-1};
+    int pressedAction_{-1};
     bool pointerDown_{false};
     bool dragging_{false};
     int dragSrcPile_{-1};
@@ -133,7 +158,6 @@ private:
     double lastClickTime_{0.0};
     int lastClickPile_{-1};
     int lastClickCardIdx_{-1};
-    double clockSeconds_{0.0};
     double aiTimer_{0.0};
     double autoCompleteTimer_{0.0};
     bool autoCompleting_{false};

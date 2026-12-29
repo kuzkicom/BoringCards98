@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "bc98/bakery.h"
+#include "bakery_detail.h"
 
 #include <algorithm>
 #include <array>
@@ -18,56 +18,16 @@
 #include <vector>
 
 #ifdef BC98_HAS_NUSKI_PNG
+#include <nuski/gfx/font.h>
 #include <nuski/gfx/image.h>
 #endif
 
 namespace bc98::detail {
 
-struct Color {
-    std::uint8_t r;
-    std::uint8_t g;
-    std::uint8_t b;
-    std::uint8_t a;
-};
-
-constexpr Color rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a = 255) noexcept {
-    return {r, g, b, a};
-}
-
 constexpr float kPi = 3.14159265358979323846f;
-
 enum class TextAlign : std::uint8_t { Left, Center, Right };
-enum class PipMode : std::uint8_t { Solid, Outline, Dithered };
-
-enum class BlitFilter : std::uint8_t {
-    None = 0,
-    TintMultiply = 1,
-    RecolorMask = 2,
-    PhotocopyMono = 3,
-    DotMatrixDither = 4,
-    MicroficheNeg = 5,
-};
-
-struct BlitOptions {
-    BlitFilter filter{BlitFilter::None};
-    Color tint{255, 255, 255, 255};
-    Color bgColor{255, 255, 255, 255};
-    bool rot180{false};
-};
-
-struct FitRect {
-    int x;
-    int y;
-    int w;
-    int h;
-};
 
 float clamp01(float v) noexcept { return std::clamp(v, 0.0f, 1.0f); }
-
-int posMod(int v, int period) noexcept {
-    const int m = v % period;
-    return m < 0 ? m + period : m;
-}
 
 std::uint32_t hashU32(std::uint32_t x) noexcept {
     x ^= x >> 16u;
@@ -84,44 +44,8 @@ std::uint32_t hash2D(int x, int y, std::uint32_t seed) noexcept {
     return hashU32(ux ^ uy ^ (seed * 2246822519u));
 }
 
-std::uint32_t hash2DPeriodic(int x, int y, int px, int py, std::uint32_t seed) noexcept {
-    return hash2D(posMod(x, px), posMod(y, py), seed);
-}
-
 float hashFloat2D(int x, int y, std::uint32_t seed) noexcept {
     return static_cast<float>(hash2D(x, y, seed) & 0x00FFFFFFu) / 16777215.0f;
-}
-
-static float smoothstep01(float t) noexcept { return t * t * (3.0f - 2.0f * t); }
-
-float valueNoisePeriodic(float x, float y, int px, int py, std::uint32_t seed) noexcept {
-    const int ix = static_cast<int>(std::floor(x));
-    const int iy = static_cast<int>(std::floor(y));
-    const float fx = smoothstep01(x - static_cast<float>(ix));
-    const float fy = smoothstep01(y - static_cast<float>(iy));
-    const float v00 = static_cast<float>(hash2DPeriodic(ix, iy, px, py, seed) & 0xFFFFu) / 65535.0f;
-    const float v10 = static_cast<float>(hash2DPeriodic(ix + 1, iy, px, py, seed) & 0xFFFFu) / 65535.0f;
-    const float v01 = static_cast<float>(hash2DPeriodic(ix, iy + 1, px, py, seed) & 0xFFFFu) / 65535.0f;
-    const float v11 = static_cast<float>(hash2DPeriodic(ix + 1, iy + 1, px, py, seed) & 0xFFFFu) / 65535.0f;
-    const float top = v00 + (v10 - v00) * fx;
-    const float bot = v01 + (v11 - v01) * fx;
-    return top + (bot - top) * fy;
-}
-
-float fbmPeriodic(float x, float y, int basePeriod, std::uint32_t seed, int octaves) noexcept {
-    float sum = 0.0f;
-    float amp = 0.5f;
-    float norm = 0.0f;
-    float freq = 1.0f;
-    int period = basePeriod;
-    for (int i = 0; i < octaves; ++i) {
-        sum += amp * valueNoisePeriodic(x * freq, y * freq, period, period, seed + static_cast<std::uint32_t>(i * 97));
-        norm += amp;
-        amp *= 0.5f;
-        freq *= 2.0f;
-        period *= 2;
-    }
-    return norm > 0.0f ? sum / norm : 0.0f;
 }
 
 RgbaImage makeImage(unsigned w, unsigned h, Color fill) {
@@ -175,13 +99,13 @@ Color getPixel(const RgbaImage& img, int x, int y) noexcept {
 }
 
 void blendPixel(RgbaImage& img, int x, int y, Color c) noexcept {
-    if (!inBounds(img, x, y) || c.a == 0) return;
+    if (!inBounds(img, x, y) || c.a == 0u) return;
     const std::size_t idx = (static_cast<std::size_t>(y) * img.width + static_cast<std::size_t>(x)) * 4u;
-    if (c.a == 255) {
+    if (c.a == 255u) {
         img.pixels[idx + 0u] = c.r;
         img.pixels[idx + 1u] = c.g;
         img.pixels[idx + 2u] = c.b;
-        img.pixels[idx + 3u] = 255;
+        img.pixels[idx + 3u] = 255u;
         return;
     }
     const float sa = static_cast<float>(c.a) / 255.0f;
@@ -315,20 +239,6 @@ void drawLine(RgbaImage& img, float ax, float ay, float bx, float by, float t, C
     }
 }
 
-void drawDashedHLine(RgbaImage& img, int startX, int endX, int y, int dash, int gap, Color c) noexcept {
-    const int step = std::max(1, dash + gap);
-    for (int x = startX; x <= endX; ++x) {
-        if ((x - startX) % step < dash) blendPixel(img, x, y, c);
-    }
-}
-
-void drawDashedVLine(RgbaImage& img, int x, int startY, int endY, int dash, int gap, Color c) noexcept {
-    const int step = std::max(1, dash + gap);
-    for (int y = startY; y <= endY; ++y) {
-        if ((y - startY) % step < dash) blendPixel(img, x, y, c);
-    }
-}
-
 void maskCardSilhouette(RgbaImage& img, float inset, float cornerR) noexcept {
     const float cx = static_cast<float>(img.width) * 0.5f;
     const float cy = static_cast<float>(img.height) * 0.5f;
@@ -350,6 +260,21 @@ void finalizeCardFrame(RgbaImage& img, Color border, float borderThick, float in
                       static_cast<float>(img.width) - inset * 2.0f,
                       static_cast<float>(img.height) - inset * 2.0f,
                       cornerR, borderThick, border);
+}
+
+void compositeCornerMirrored(RgbaImage& dst, const RgbaImage& corner) noexcept {
+    const int w = static_cast<int>(std::min(dst.width, corner.width));
+    const int h = static_cast<int>(std::min(dst.height, corner.height));
+    const int maxX = static_cast<int>(dst.width) - 1;
+    const int maxY = static_cast<int>(dst.height) - 1;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const Color c = getPixel(corner, x, y);
+            if (c.a == 0u) continue;
+            blendPixel(dst, x, y, c);
+            blendPixel(dst, maxX - x, maxY - y, c);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -509,12 +434,12 @@ Color applyBlitFilter(Color px, int dstX, int dstY, const BlitOptions& opts) noe
         };
     }
     const float luma = pixelLuma(px);
-    if (opts.filter == BlitFilter::PhotocopyMono) {
+    if (opts.filter == BlitFilter::Monochrome) {
         const float stretched = std::clamp(0.50f + (luma - 0.52f) * 1.55f, 0.06f, 0.95f);
         const std::uint8_t g = clampU8(static_cast<int>(std::lround(stretched * 255.0f)));
         return {g, g, g, px.a};
     }
-    if (opts.filter == BlitFilter::DotMatrixDither) {
+    if (opts.filter == BlitFilter::HalftoneDither) {
         const Color chosen = (luma < bayerThreshold(dstX, dstY)) ? opts.tint : opts.bgColor;
         return {chosen.r, chosen.g, chosen.b, px.a};
     }
@@ -858,75 +783,11 @@ void drawSuitPip(RgbaImage& img, Suit suit, float cx, float cy, float radius,
     drawSuitPipProcedural(img, suit, cx, cy, radius, c, mode, flipY);
 }
 
-// Compact crisp 5x7 uppercase/digit/symbol font (ASCII 32..95).
-static constexpr std::array<std::array<std::uint8_t, 7>, 64> kFont5x7{{
-    {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}}, // ' '
-    {{0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04}}, // '!'
-    {{0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00}}, // '"'
-    {{0x0A, 0x1F, 0x0A, 0x0A, 0x1F, 0x0A, 0x00}}, // '#'
-    {{0x04, 0x0F, 0x14, 0x0E, 0x05, 0x1E, 0x04}}, // '$'
-    {{0x19, 0x19, 0x02, 0x04, 0x08, 0x13, 0x13}}, // '%'
-    {{0x0C, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0D}}, // '&'
-    {{0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00}}, // '\''
-    {{0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}}, // '('
-    {{0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}}, // ')'
-    {{0x00, 0x04, 0x15, 0x0E, 0x15, 0x04, 0x00}}, // '*'
-    {{0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00}}, // '+'
-    {{0x00, 0x00, 0x00, 0x00, 0x06, 0x04, 0x08}}, // ','
-    {{0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}}, // '-'
-    {{0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C}}, // '.'
-    {{0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10}}, // '/'
-    {{0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}}, // '0'
-    {{0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}}, // '1'
-    {{0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F}}, // '2'
-    {{0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E}}, // '3'
-    {{0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}}, // '4'
-    {{0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E}}, // '5'
-    {{0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}}, // '6'
-    {{0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}}, // '7'
-    {{0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}}, // '8'
-    {{0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C}}, // '9'
-    {{0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00}}, // ':'
-    {{0x00, 0x06, 0x06, 0x00, 0x06, 0x04, 0x08}}, // ';'
-    {{0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02}}, // '<'
-    {{0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00}}, // '='
-    {{0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08}}, // '>'
-    {{0x0E, 0x11, 0x01, 0x06, 0x04, 0x00, 0x04}}, // '?'
-    {{0x0E, 0x11, 0x17, 0x15, 0x17, 0x10, 0x0E}}, // '@'
-    {{0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}}, // 'A'
-    {{0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E}}, // 'B'
-    {{0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}}, // 'C'
-    {{0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C}}, // 'D'
-    {{0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}}, // 'E'
-    {{0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10}}, // 'F'
-    {{0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}}, // 'G'
-    {{0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}}, // 'H'
-    {{0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}}, // 'I'
-    {{0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C}}, // 'J'
-    {{0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}}, // 'K'
-    {{0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F}}, // 'L'
-    {{0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}}, // 'M'
-    {{0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11}}, // 'N'
-    {{0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}}, // 'O'
-    {{0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}}, // 'P'
-    {{0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D}}, // 'Q'
-    {{0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}}, // 'R'
-    {{0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}}, // 'S'
-    {{0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}}, // 'T'
-    {{0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}}, // 'U'
-    {{0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04}}, // 'V'
-    {{0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11}}, // 'W'
-    {{0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}}, // 'X'
-    {{0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}}, // 'Y'
-    {{0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F}}, // 'Z'
-    {{0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E}}, // '['
-    {{0x10, 0x10, 0x08, 0x04, 0x02, 0x01, 0x01}}, // '\\'
-    {{0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E}}, // ']'
-    {{0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00}}, // '^'
-    {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F}}, // '_'
-}};
+// ---------------------------------------------------------------------------
+// Fallback bitmap font (used ONLY when BC98_ENGINE_ONLY=ON or no TTF exists)
+// ---------------------------------------------------------------------------
 
-// Bold crisp 8x12 card-index & title font (ASCII 32..95).
+// Bold crisp 8x12 card-index & title font (ASCII 32..95). Note: '8' properly closed!
 static constexpr std::array<std::array<std::uint8_t, 12>, 64> kFont8x12{{
     {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}}, // ' '
     {{0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00,0x00,0x18,0x18,0x00}}, // '!'
@@ -944,7 +805,7 @@ static constexpr std::array<std::array<std::uint8_t, 12>, 64> kFont8x12{{
     {{0x00,0x00,0x00,0x00,0x00,0x7E,0x7E,0x00,0x00,0x00,0x00,0x00}}, // '-'
     {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x00}}, // '.'
     {{0x03,0x03,0x06,0x06,0x0C,0x18,0x30,0x30,0x60,0x60,0x00,0x00}}, // '/'
-    {{0x3C,0x7E,0x63,0x67,0x6B,0x73,0x63,0x63,0x7E,0x3C,0x00,0x00}}, // '0'
+    {{0x3C,0x7E,0x66,0x66,0x66,0x66,0x66,0x66,0x7E,0x3C,0x00,0x00}}, // '0'
     {{0x18,0x38,0x78,0x18,0x18,0x18,0x18,0x18,0x7E,0x7E,0x00,0x00}}, // '1'
     {{0x3C,0x7E,0x63,0x03,0x06,0x1C,0x30,0x60,0x7F,0x7F,0x00,0x00}}, // '2'
     {{0x3C,0x7E,0x63,0x03,0x1E,0x1E,0x03,0x63,0x7E,0x3C,0x00,0x00}}, // '3'
@@ -952,7 +813,7 @@ static constexpr std::array<std::array<std::uint8_t, 12>, 64> kFont8x12{{
     {{0x7F,0x7F,0x60,0x60,0x7E,0x63,0x03,0x63,0x7E,0x3C,0x00,0x00}}, // '5'
     {{0x1C,0x3E,0x60,0x60,0x7E,0x63,0x63,0x63,0x7E,0x3C,0x00,0x00}}, // '6'
     {{0x7F,0x7F,0x03,0x06,0x06,0x0C,0x0C,0x18,0x18,0x18,0x00,0x00}}, // '7'
-    {{0x3C,0x7E,0x63,0x63,0x3C,0x3C,0x63,0x63,0x7E,0x3C,0x00,0x00}}, // '8'
+    {{0x3C,0x7E,0x66,0x66,0x3C,0x3C,0x66,0x66,0x7E,0x3C,0x00,0x00}}, // '8'
     {{0x3C,0x7E,0x63,0x63,0x7F,0x3F,0x03,0x03,0x7E,0x3C,0x00,0x00}}, // '9'
     {{0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00}}, // ':'
     {{0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x18,0x18,0x30,0x00,0x00}}, // ';'
@@ -1000,70 +861,405 @@ static std::size_t glyphIndex(char ch) noexcept {
     return static_cast<std::size_t>(u - 32u);
 }
 
-static int alignedX(int x, int totalW, TextAlign align) noexcept {
-    if (align == TextAlign::Center) return x - totalW / 2;
-    if (align == TextAlign::Right) return x - totalW;
-    return x;
-}
-
-template <std::size_t W, std::size_t H>
-static void blitGlyph(RgbaImage& img, const std::array<std::uint8_t, H>& rows,
-                      int gx, int gy, int boxX, int boxY, int boxW, int boxH,
-                      int scale, Color c, bool rot180) noexcept {
-    for (std::size_t row = 0; row < H; ++row) {
-        for (std::size_t col = 0; col < W; ++col) {
-            if (((rows[row] >> (W - 1u - col)) & 1u) == 0u) continue;
-            for (int sy = 0; sy < scale; ++sy) {
-                for (int sx = 0; sx < scale; ++sx) {
-                    const int lx = gx + static_cast<int>(col) * scale + sx;
-                    const int ly = gy + static_cast<int>(row) * scale + sy;
-                    const int px = rot180 ? (boxX + boxW - 1 - (lx - boxX)) : lx;
-                    const int py = rot180 ? (boxY + boxH - 1 - (ly - boxY)) : ly;
-                    blendPixel(img, px, py, c);
-                }
+static void drawFallback8x12Centered(RgbaImage& img, float cx, float cy, std::string_view text,
+                                     float pxSize, Color c) noexcept {
+    if (text.empty()) return;
+    const int scale = std::clamp(static_cast<int>(std::lround(pxSize / 11.0f)), 1, 5);
+    const int track = std::max(1, scale);
+    const int n = static_cast<int>(text.size());
+    const int totalW = n * (8 * scale) + (n - 1) * track;
+    const int totalH = 10 * scale;
+    const int startX = static_cast<int>(std::lround(cx - static_cast<float>(totalW) * 0.5f));
+    const int startY = static_cast<int>(std::lround(cy - static_cast<float>(totalH) * 0.5f));
+    const int adv = 8 * scale + track;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto& rows = kFont8x12[glyphIndex(text[i])];
+        const int gx = startX + static_cast<int>(i) * adv;
+        for (int row = 0; row < 10; ++row) {
+            for (int col = 0; col < 8; ++col) {
+                if (((rows[static_cast<std::size_t>(row)] >> (7 - col)) & 1u) == 0u) continue;
+                fillRect(img, gx + col * scale, startY + row * scale, scale, scale, c);
             }
         }
     }
 }
 
-int measureText5x7(std::string_view text, int scale, int tracking) noexcept {
-    if (text.empty()) return 0;
-    const int n = static_cast<int>(text.size());
-    return n * (5 * scale) + (n - 1) * tracking;
-}
-
-void drawText5x7(RgbaImage& img, int x, int y, std::string_view text, int scale,
-                 Color c, TextAlign align, bool rot180) noexcept {
-    if (text.empty() || scale <= 0) return;
-    const int track = std::max(1, scale);
-    const int totalW = measureText5x7(text, scale, track);
-    const int startX = alignedX(x, totalW, align);
-    const int adv = 5 * scale + track;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        blitGlyph<5, 7>(img, kFont5x7[glyphIndex(text[i])],
-                        startX + static_cast<int>(i) * adv, y, startX, y, totalW, 7 * scale,
-                        scale, c, rot180);
+static void drawFallbackCondensedTen(RgbaImage& img, float cx, float cy, float pxSize, Color c) noexcept {
+    static constexpr std::array<std::uint16_t, 10> kRows{{
+        0x19E, 0x1BF, 0x0B3, 0x0B3, 0x0B3,
+        0x0B3, 0x0B3, 0x0B3, 0x1BF, 0x19E,
+    }};
+    const int scale = std::clamp(static_cast<int>(std::lround(pxSize / 11.0f)), 1, 4);
+    const int boxW = 9 * scale;
+    const int boxH = 10 * scale;
+    const int ox = static_cast<int>(std::lround(cx - static_cast<float>(boxW) * 0.5f));
+    const int oy = static_cast<int>(std::lround(cy - static_cast<float>(boxH) * 0.5f));
+    for (int row = 0; row < 10; ++row) {
+        for (int col = 0; col < 9; ++col) {
+            if (((kRows[static_cast<std::size_t>(row)] >> (8 - col)) & 1u) == 0u) continue;
+            fillRect(img, ox + col * scale, oy + row * scale, scale, scale, c);
+        }
     }
 }
 
-int measureText8x12(std::string_view text, int scale, int tracking) noexcept {
-    if (text.empty()) return 0;
-    const int n = static_cast<int>(text.size());
-    return n * (8 * scale) + (n - 1) * tracking;
+// ---------------------------------------------------------------------------
+// Thread-safe cached TrueType Bold FontFace + antialiased glyph rasterization
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct AlphaMask {
+    int width{0};
+    int height{0};
+    std::vector<std::uint8_t> alpha;
+};
+
+struct FontCacheState {
+    std::mutex mutex;
+    std::filesystem::path fontPath;
+#ifdef BC98_HAS_NUSKI_PNG
+    bool resolved{false};
+    std::shared_ptr<const nuski::gfx::FontFace> face;
+    std::unordered_map<std::uint64_t, std::shared_ptr<const nuski::gfx::GlyphBitmap>> glyphs;
+#endif
+};
+
+FontCacheState& fontCache() {
+    static FontCacheState state;
+    return state;
 }
 
-void drawText8x12(RgbaImage& img, int x, int y, std::string_view text, int scale,
-                  Color c, TextAlign align, bool rot180) noexcept {
-    if (text.empty() || scale <= 0) return;
-    const int track = std::max(0, scale);
-    const int totalW = measureText8x12(text, scale, track);
-    const int startX = alignedX(x, totalW, align);
-    const int adv = 8 * scale + track;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        blitGlyph<8, 12>(img, kFont8x12[glyphIndex(text[i])],
-                         startX + static_cast<int>(i) * adv, y, startX, y, totalW, 12 * scale,
-                         scale, c, rot180);
+#ifdef BC98_HAS_NUSKI_PNG
+
+bool hasCardGlyphs(const nuski::gfx::FontFace& face) {
+    return face.glyphId('8') != 0u && face.glyphId('0') != 0u &&
+           face.glyphId('1') != 0u && face.glyphId('A') != 0u &&
+           face.glyphId('K') != 0u;
+}
+
+std::optional<nuski::gfx::FontFace> tryLoadValidFace(const std::filesystem::path& path, std::uint32_t idx = 0u) {
+    if (path.empty()) return std::nullopt;
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec) || ec) return std::nullopt;
+    auto loaded = nuski::gfx::FontFace::loadFile(path, idx);
+    if (!loaded || !hasCardGlyphs(*loaded)) return std::nullopt;
+    return loaded;
+}
+
+std::optional<nuski::gfx::FontFace> tryDirectBoldPaths() {
+    static constexpr std::array<std::string_view, 9> kPaths{{
+        "/usr/share/fonts/TTF/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/gsfonts/NimbusSans-Bold.otf",
+        "/usr/share/fonts/opentype/urw-base35/NimbusSans-Bold.otf",
+    }};
+    for (std::string_view p : kPaths) {
+        if (auto face = tryLoadValidFace(std::filesystem::path(p))) return face;
     }
+    return std::nullopt;
+}
+
+bool isPreferredBoldFile(const std::filesystem::path& p) {
+    const std::string name = p.filename().string();
+    return name == "LiberationSans-Bold.ttf" ||
+           name == "DejaVuSans-Bold.ttf" ||
+           name == "NimbusSans-Bold.otf";
+}
+
+bool isCleanSansFamily(std::string_view fam) {
+    static constexpr std::array<std::string_view, 8> kSans{{
+        "Liberation Sans", "DejaVu Sans", "Nimbus Sans", "Noto Sans",
+        "Arial", "Helvetica", "Cantarell", "Roboto",
+    }};
+    for (std::string_view k : kSans) {
+        if (fam == k) return true;
+    }
+    return false;
+}
+
+template <typename Pred>
+std::optional<nuski::gfx::FontFace> findSystemFontMatch(const std::vector<nuski::gfx::SystemFont>& fonts, Pred&& pred) {
+    for (const auto& sf : fonts) {
+        if (!pred(sf)) continue;
+        if (auto f = tryLoadValidFace(sf.path, sf.face_index)) return f;
+    }
+    return std::nullopt;
+}
+
+bool isBoldUpright(const nuski::gfx::SystemFont& sf) noexcept {
+    return sf.names.weight >= 600u && !sf.names.italic;
+}
+
+std::optional<nuski::gfx::FontFace> pickFromSystemFonts(const std::vector<nuski::gfx::SystemFont>& fonts,
+                                                        std::string_view preferredFamily) {
+    if (auto f = findSystemFontMatch(fonts, [](const auto& sf) { return isPreferredBoldFile(sf.path); })) return f;
+    if (!preferredFamily.empty()) {
+        if (auto f = findSystemFontMatch(fonts, [preferredFamily](const auto& sf) {
+                return isBoldUpright(sf) && sf.names.family == preferredFamily;
+            })) {
+            return f;
+        }
+    }
+    if (auto f = findSystemFontMatch(fonts, [](const auto& sf) {
+            return isBoldUpright(sf) && isCleanSansFamily(sf.names.family);
+        })) {
+        return f;
+    }
+    return findSystemFontMatch(fonts, [](const auto& sf) { return isBoldUpright(sf); });
+}
+
+std::shared_ptr<const nuski::gfx::FontFace> resolveBakeryFont(const std::filesystem::path& explicitPath) {
+    std::optional<nuski::gfx::FontFace> explicitFace = tryLoadValidFace(explicitPath);
+    if (explicitFace && explicitFace->names().weight >= 600u) {
+        return std::make_shared<nuski::gfx::FontFace>(std::move(*explicitFace));
+    }
+    if (auto directBold = tryDirectBoldPaths()) {
+        return std::make_shared<nuski::gfx::FontFace>(std::move(*directBold));
+    }
+    const std::string prefFam = explicitFace ? explicitFace->names().family : std::string{};
+    const auto sysFonts = nuski::gfx::discoverSystemFonts();
+    if (auto sysBold = pickFromSystemFonts(sysFonts, prefFam)) {
+        return std::make_shared<nuski::gfx::FontFace>(std::move(*sysBold));
+    }
+    if (explicitFace) {
+        return std::make_shared<nuski::gfx::FontFace>(std::move(*explicitFace));
+    }
+    if (auto def = nuski::gfx::defaultSystemFont()) {
+        if (auto f = tryLoadValidFace(def->path, def->face_index)) {
+            return std::make_shared<nuski::gfx::FontFace>(std::move(*f));
+        }
+    }
+    return nullptr;
+}
+
+std::shared_ptr<const nuski::gfx::FontFace> getCachedFontFace() {
+    auto& state = fontCache();
+    std::filesystem::path pathCopy;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.resolved) return state.face;
+        pathCopy = state.fontPath;
+    }
+    auto loaded = resolveBakeryFont(pathCopy);
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!state.resolved) {
+            state.face = loaded;
+            state.resolved = true;
+        }
+        return state.face;
+    }
+}
+
+std::shared_ptr<const nuski::gfx::GlyphBitmap> getCachedGlyph(const nuski::gfx::FontFace& face,
+                                                              std::uint16_t gid, float pxSize) {
+    const int tenths = std::clamp(static_cast<int>(std::lround(pxSize * 10.0f)), 40, 2000);
+    const std::uint64_t key =
+        (static_cast<std::uint64_t>(gid) << 32u) | static_cast<std::uint64_t>(static_cast<std::uint32_t>(tenths));
+    auto& state = fontCache();
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        const auto it = state.glyphs.find(key);
+        if (it != state.glyphs.end()) return it->second;
+    }
+    auto bmp = std::make_shared<nuski::gfx::GlyphBitmap>(face.rasterize(gid, static_cast<double>(tenths) * 0.1));
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        auto [it, inserted] = state.glyphs.emplace(key, std::move(bmp));
+        return it->second;
+    }
+}
+
+struct PlacedGlyph {
+    int x;
+    int y;
+    std::shared_ptr<const nuski::gfx::GlyphBitmap> bmp;
+};
+
+void stampGlyphIntoMask(AlphaMask& mask, const PlacedGlyph& pg, int minX, int minY) noexcept {
+    const int ox = pg.x - minX;
+    const int oy = pg.y - minY;
+    const auto& src = *pg.bmp;
+    for (int gy = 0; gy < src.height; ++gy) {
+        for (int gx = 0; gx < src.width; ++gx) {
+            const std::uint8_t sa = src.alpha[static_cast<std::size_t>(gy) * static_cast<std::size_t>(src.width) +
+                                              static_cast<std::size_t>(gx)];
+            if (sa == 0u) continue;
+            const std::size_t di = static_cast<std::size_t>(oy + gy) * static_cast<std::size_t>(mask.width) +
+                                   static_cast<std::size_t>(ox + gx);
+            const std::uint8_t da = mask.alpha[di];
+            const int blended = static_cast<int>(sa) + static_cast<int>(da) - (static_cast<int>(sa) * static_cast<int>(da)) / 255;
+            mask.alpha[di] = clampU8(blended);
+        }
+    }
+}
+
+AlphaMask rasterizeStringMask(const nuski::gfx::FontFace& face, std::string_view text, float pxSize) {
+    const double scale = static_cast<double>(pxSize) / std::max<double>(1.0, face.metrics().units_per_em);
+    std::vector<PlacedGlyph> placed;
+    placed.reserve(text.size());
+    double penX = 0.0;
+    std::uint16_t prevGid = 0u;
+    int minX = 1000000, minY = 1000000, maxX = -1000000, maxY = -1000000;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const std::uint16_t gid = face.glyphId(static_cast<char32_t>(static_cast<unsigned char>(text[i])));
+        if (i > 0u) penX += static_cast<double>(face.kerning(prevGid, gid)) * scale;
+        const auto bmp = getCachedGlyph(face, gid, pxSize);
+        if (bmp->width > 0 && bmp->height > 0) {
+            const int gx = static_cast<int>(std::lround(penX)) + bmp->bearing_x;
+            const int gy = -bmp->bearing_y;
+            minX = std::min(minX, gx);
+            minY = std::min(minY, gy);
+            maxX = std::max(maxX, gx + bmp->width);
+            maxY = std::max(maxY, gy + bmp->height);
+            placed.push_back({gx, gy, bmp});
+        }
+        penX += bmp->advance;
+        prevGid = gid;
+    }
+    if (placed.empty() || maxX <= minX || maxY <= minY) return {};
+    AlphaMask mask{maxX - minX, maxY - minY,
+                   std::vector<std::uint8_t>(static_cast<std::size_t>(maxX - minX) * static_cast<std::size_t>(maxY - minY), 0u)};
+    for (const auto& pg : placed) stampGlyphIntoMask(mask, pg, minX, minY);
+    return mask;
+}
+
+FitRect tightAlphaBoundsX(const nuski::gfx::GlyphBitmap& bmp) noexcept {
+    int minX = bmp.width;
+    int maxX = -1;
+    for (int y = 0; y < bmp.height; ++y) {
+        for (int x = 0; x < bmp.width; ++x) {
+            if (bmp.alpha[static_cast<std::size_t>(y) * static_cast<std::size_t>(bmp.width) +
+                          static_cast<std::size_t>(x)] > 4u) {
+                minX = std::min(minX, x);
+                maxX = std::max(maxX, x);
+            }
+        }
+    }
+    if (maxX < minX) return {0, 0, bmp.width, bmp.height};
+    return {minX, 0, maxX - minX + 1, bmp.height};
+}
+
+AlphaMask condenseMaskHoriz(const AlphaMask& src, int dstW) {
+    if (src.width <= 0 || src.height <= 0 || dstW <= 0) return {};
+    if (dstW >= src.width) return src;
+    AlphaMask dst{dstW, src.height,
+                  std::vector<std::uint8_t>(static_cast<std::size_t>(dstW) * static_cast<std::size_t>(src.height), 0u)};
+    const float ratio = static_cast<float>(src.width) / static_cast<float>(dstW);
+    for (int y = 0; y < src.height; ++y) {
+        for (int dx = 0; dx < dstW; ++dx) {
+            const float sx0 = static_cast<float>(dx) * ratio;
+            const float sx1 = static_cast<float>(dx + 1) * ratio;
+            const int ix0 = std::max(0, static_cast<int>(std::floor(sx0)));
+            const int ix1 = std::min(src.width - 1, static_cast<int>(std::ceil(sx1)) - 1);
+            float sum = 0.0f;
+            float wSum = 0.0f;
+            for (int ix = ix0; ix <= ix1; ++ix) {
+                const float w = std::min(sx1, static_cast<float>(ix + 1)) - std::max(sx0, static_cast<float>(ix));
+                if (w <= 0.0f) continue;
+                sum += static_cast<float>(src.alpha[static_cast<std::size_t>(y) * static_cast<std::size_t>(src.width) +
+                                                    static_cast<std::size_t>(ix)]) * w;
+                wSum += w;
+            }
+            dst.alpha[static_cast<std::size_t>(y) * static_cast<std::size_t>(dstW) + static_cast<std::size_t>(dx)] =
+                wSum > 1e-6f ? clampU8(static_cast<int>(std::lround(sum / wSum))) : 0u;
+        }
+    }
+    return dst;
+}
+
+void copyGlyphCrop(AlphaMask& dst, const nuski::gfx::GlyphBitmap& bmp,
+                   const FitRect& cropX, int dstX, int dstY) noexcept {
+    for (int gy = 0; gy < bmp.height; ++gy) {
+        for (int gx = 0; gx < cropX.w; ++gx) {
+            const std::uint8_t a = bmp.alpha[static_cast<std::size_t>(gy) * static_cast<std::size_t>(bmp.width) +
+                                             static_cast<std::size_t>(cropX.x + gx)];
+            if (a == 0u) continue;
+            const std::size_t di = static_cast<std::size_t>(dstY + gy) * static_cast<std::size_t>(dst.width) +
+                                   static_cast<std::size_t>(dstX + gx);
+            dst.alpha[di] = std::max(dst.alpha[di], a);
+        }
+    }
+}
+
+AlphaMask rasterizeCondensedTenMask(const nuski::gfx::FontFace& face, float pxSize,
+                                    float condenseX, int maxWidth) {
+    const auto b1 = getCachedGlyph(face, face.glyphId('1'), pxSize);
+    const auto b0 = getCachedGlyph(face, face.glyphId('0'), pxSize);
+    if (b1->width <= 0 || b1->height <= 0 || b0->width <= 0 || b0->height <= 0) return {};
+    const FitRect c1 = tightAlphaBoundsX(*b1);
+    const FitRect c0 = tightAlphaBoundsX(*b0);
+    const int minY = std::min(-b1->bearing_y, -b0->bearing_y);
+    const int maxY = std::max(-b1->bearing_y + b1->height, -b0->bearing_y + b0->height);
+    const int gap = std::max(2, static_cast<int>(std::lround(pxSize * 0.08f)));
+    const int rawW = c1.w + gap + c0.w;
+    const int rawH = maxY - minY;
+    AlphaMask raw{rawW, rawH,
+                  std::vector<std::uint8_t>(static_cast<std::size_t>(rawW) * static_cast<std::size_t>(rawH), 0u)};
+    copyGlyphCrop(raw, *b1, c1, 0, -b1->bearing_y - minY);
+    copyGlyphCrop(raw, *b0, c0, c1.w + gap, -b0->bearing_y - minY);
+    int dstW = std::max(4, static_cast<int>(std::lround(static_cast<float>(rawW) * condenseX)));
+    if (maxWidth > 0) dstW = std::min(dstW, maxWidth);
+    return condenseMaskHoriz(raw, dstW);
+}
+
+void blendAlphaMask(RgbaImage& img, const AlphaMask& mask, int ox, int oy, Color c) noexcept {
+    for (int y = 0; y < mask.height; ++y) {
+        for (int x = 0; x < mask.width; ++x) {
+            const std::uint8_t a = mask.alpha[static_cast<std::size_t>(y) * static_cast<std::size_t>(mask.width) +
+                                              static_cast<std::size_t>(x)];
+            if (a == 0u) continue;
+            const std::uint8_t effA = static_cast<std::uint8_t>((static_cast<int>(a) * static_cast<int>(c.a) + 127) / 255);
+            blendPixel(img, ox + x, oy + y, {c.r, c.g, c.b, effA});
+        }
+    }
+}
+
+#endif
+
+} // namespace
+
+void drawTextCentered(RgbaImage& img, float cx, float cy, std::string_view text,
+                      float pxSize, Color c, int maxWidth) {
+    if (text.empty()) return;
+#ifdef BC98_HAS_NUSKI_PNG
+    if (const auto face = getCachedFontFace()) {
+        AlphaMask mask = rasterizeStringMask(*face, text, pxSize);
+        if (mask.width > 0 && mask.height > 0) {
+            if (maxWidth > 0 && mask.width > maxWidth) mask = condenseMaskHoriz(mask, maxWidth);
+            const int ox = static_cast<int>(std::lround(cx - static_cast<float>(mask.width) * 0.5f));
+            const int oy = static_cast<int>(std::lround(cy - static_cast<float>(mask.height) * 0.5f));
+            blendAlphaMask(img, mask, ox, oy, c);
+            return;
+        }
+    }
+#endif
+    if (maxWidth > 0)
+        pxSize = std::min(pxSize, 11.f * (maxWidth / (9 * static_cast<int>(text.size()) - 1)));
+    drawFallback8x12Centered(img, cx, cy, text, pxSize, c);
+}
+
+void drawCondensedTen(RgbaImage& img, float cx, float cy, float pxSize,
+                      float condenseX, int maxWidth, Color c) {
+#ifdef BC98_HAS_NUSKI_PNG
+    if (const auto face = getCachedFontFace()) {
+        const AlphaMask mask = rasterizeCondensedTenMask(*face, pxSize, condenseX, maxWidth);
+        if (mask.width > 0 && mask.height > 0) {
+            const int ox = static_cast<int>(std::lround(cx - static_cast<float>(mask.width) * 0.5f));
+            const int oy = static_cast<int>(std::lround(cy - static_cast<float>(mask.height) * 0.5f));
+            blendAlphaMask(img, mask, ox, oy, c);
+            return;
+        }
+    }
+#endif
+    (void)condenseX;
+    if (maxWidth > 0) pxSize = std::min(pxSize, 11.f * (maxWidth / 9));
+    drawFallbackCondensedTen(img, cx, cy, pxSize, c);
 }
 
 std::string_view rankLabel(std::uint8_t rank) noexcept {
@@ -1090,22 +1286,264 @@ std::string_view suitLetter(Suit suit) noexcept {
     return kLetters[static_cast<std::size_t>(suit) & 3u];
 }
 
-static void drawSlotVariantMark(RgbaImage& img, std::uint8_t mode, Color markCol, Color subCol) noexcept {
+static void drawSlotVariantMark(RgbaImage& img, std::uint8_t mode, Color markCol, Color subCol) {
     if (mode == 0u) {
-        strokeRect(img, 8, 8, 144, 208, 1, subCol);
-    } else if (mode == 1u) {
-        strokeRect(img, 42, 70, 76, 84, 1, subCol);
-        drawText8x12(img, 80, 92, "A", 3, markCol, TextAlign::Center, false);
+        // A small register mark in the otherwise unassigned well.
+        for (float x : {88.f, 100.f, 112.f}) fillCircle(img, x, 140, 2.5f, subCol);
+    } else if (mode == 1u || mode == 4u) {
+        drawTextCentered(img, 100.f, 125.f, mode == 1u ? "A" : "K", 78.f, markCol, 80);
+        for (unsigned i = 0; i < 4; ++i)
+            drawSuitPip(img, static_cast<Suit>(i), 61.f + 26.f * i, 178.f, 10.f, subCol, PipMode::Solid, false);
     } else if (mode == 2u) {
-        strokeRect(img, 36, 88, 88, 48, 1, subCol);
-        drawText5x7(img, 80, 108, "FREE", 1, markCol, TextAlign::Center, false);
-    } else if (mode == 3u) {
-        strokeCircle(img, 80.0f, 112.0f, 26.0f, 3.0f, markCol);
+        drawTextCentered(img, 100.f, 140.f, "FREE", 34.f, markCol, 118);
     } else {
-        strokeRect(img, 42, 70, 76, 84, 1, subCol);
-        drawText8x12(img, 80, 92, "K", 3, markCol, TextAlign::Center, false);
+        strokeCircle(img, 100.f, 140.f, 29.f, 5.f, markCol);
+        drawLine(img, 118, 101, 118, 118, 5, markCol);
+        drawLine(img, 118, 118, 135, 118, 5, markCol);
     }
 }
+
+// ---------------------------------------------------------------------------
+// 10 Boring Real-Life Mouse Cursors (SVG via Nuski + clean procedural fallback)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct CursorFallbackPt {
+    float x;
+    float y;
+};
+
+void fillConvexPoly(RgbaImage& img, std::span<const CursorFallbackPt> pts, Color c) noexcept {
+    if (pts.size() < 3u) return;
+    float minX = pts[0].x, maxX = pts[0].x, minY = pts[0].y, maxY = pts[0].y;
+    for (const auto& pt : pts) {
+        minX = std::min(minX, pt.x);
+        maxX = std::max(maxX, pt.x);
+        minY = std::min(minY, pt.y);
+        maxY = std::max(maxY, pt.y);
+    }
+    const int x0 = std::max(0, static_cast<int>(std::floor(minX)));
+    const int y0 = std::max(0, static_cast<int>(std::floor(minY)));
+    const int x1 = std::min(static_cast<int>(img.width) - 1, static_cast<int>(std::ceil(maxX)));
+    const int y1 = std::min(static_cast<int>(img.height) - 1, static_cast<int>(std::ceil(maxY)));
+    for (int py = y0; py <= y1; ++py) {
+        for (int px = x0; px <= x1; ++px) {
+            const float fx = static_cast<float>(px) + 0.5f;
+            const float fy = static_cast<float>(py) + 0.5f;
+            bool inside = false;
+            for (std::size_t i = 0, j = pts.size() - 1u; i < pts.size(); j = i++) {
+                const bool crossY = (pts[i].y > fy) != (pts[j].y > fy);
+                if (crossY && fx < (pts[j].x - pts[i].x) * (fy - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) {
+                    inside = !inside;
+                }
+            }
+            if (inside) blendPixel(img, px, py, c);
+        }
+    }
+}
+
+void strokePolyOutline(RgbaImage& img, std::span<const CursorFallbackPt> pts, float thick, Color c) noexcept {
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        const auto& a = pts[i];
+        const auto& b = pts[(i + 1u) % pts.size()];
+        drawLine(img, a.x, a.y, b.x, b.y, thick, c);
+    }
+}
+
+RgbaImage makeArrowFallback(std::span<const CursorFallbackPt> pts, Color fill, Color stroke,
+                            float strokeW, Color outerStroke = rgb(0, 0, 0, 0)) {
+    RgbaImage img = makeImage(CardMetrics::kCursorSize, CardMetrics::kCursorSize, rgb(0, 0, 0, 0));
+    if (outerStroke.a > 0u) strokePolyOutline(img, pts, strokeW + 2.4f, outerStroke);
+    fillConvexPoly(img, pts, fill);
+    strokePolyOutline(img, pts, strokeW, stroke);
+    return img;
+}
+
+RgbaImage fbCursorClassicWhite() {
+    static constexpr std::array<CursorFallbackPt, 7> kPts{{{5, 4}, {5, 45}, {15, 35}, {22, 50}, {28, 47}, {21, 32}, {35, 32}}};
+    return makeArrowFallback(kPts, rgb(255, 255, 255), rgb(16, 18, 20), 3.0f);
+}
+
+RgbaImage fbCursorClassicBlack() {
+    static constexpr std::array<CursorFallbackPt, 7> kPts{{{5, 4}, {5, 45}, {15, 35}, {22, 50}, {28, 47}, {21, 32}, {35, 32}}};
+    return makeArrowFallback(kPts, rgb(20, 24, 30), rgb(255, 255, 255), 3.2f);
+}
+
+RgbaImage fbCursorLargeHighVis() {
+    static constexpr std::array<CursorFallbackPt, 7> kPts{{{5, 4}, {5, 56}, {18, 44}, {27, 60}, {35, 56}, {26, 40}, {44, 40}}};
+    return makeArrowFallback(kPts, rgb(255, 230, 59), rgb(12, 14, 16), 4.0f);
+}
+
+RgbaImage fbCursorInverted() {
+    static constexpr std::array<CursorFallbackPt, 7> kPts{{{5, 4}, {5, 46}, {15, 36}, {23, 52}, {29, 49}, {21, 33}, {36, 33}}};
+    return makeArrowFallback(kPts, rgb(38, 44, 52), rgb(238, 242, 246), 2.4f, rgb(10, 12, 14));
+}
+
+RgbaImage fbCursorHand() {
+    RgbaImage img = makeImage(CardMetrics::kCursorSize, CardMetrics::kCursorSize, rgb(0, 0, 0, 0));
+    const Color dark = rgb(16, 18, 20);
+    const Color white = rgb(255, 255, 255);
+    fillRoundedRect(img, 18, 5, 8, 26, 4, white);
+    strokeRoundedRect(img, 18, 5, 8, 26, 4, 2.4f, dark);
+    fillRoundedRect(img, 26, 17, 7, 16, 3.5f, white);
+    strokeRoundedRect(img, 26, 17, 7, 16, 3.5f, 2.2f, dark);
+    fillRoundedRect(img, 33, 19, 7, 15, 3.5f, white);
+    strokeRoundedRect(img, 33, 19, 7, 15, 3.5f, 2.2f, dark);
+    fillRoundedRect(img, 40, 22, 7, 13, 3.5f, white);
+    strokeRoundedRect(img, 40, 22, 7, 13, 3.5f, 2.2f, dark);
+    fillRoundedRect(img, 16, 25, 31, 21, 6, white);
+    strokeRoundedRect(img, 16, 25, 31, 21, 6, 2.4f, dark);
+    fillRoundedRect(img, 18, 45, 24, 10, 2, rgb(232, 236, 239));
+    strokeRoundedRect(img, 18, 45, 24, 10, 2, 2.4f, dark);
+    return img;
+}
+
+RgbaImage fbCursorBallpointPen() {
+    RgbaImage img = makeImage(CardMetrics::kCursorSize, CardMetrics::kCursorSize, rgb(0, 0, 0, 0));
+    static constexpr std::array<CursorFallbackPt, 3> kCone{{{6, 6}, {17, 10}, {10, 17}}};
+    static constexpr std::array<CursorFallbackPt, 4> kBody{{{15, 10}, {50, 45}, {45, 50}, {10, 15}}};
+    static constexpr std::array<CursorFallbackPt, 4> kCap{{{48, 43}, {56, 51}, {51, 56}, {43, 48}}};
+    fillConvexPoly(img, kCone, rgb(212, 216, 222));
+    strokePolyOutline(img, kCone, 2.0f, rgb(16, 18, 20));
+    fillConvexPoly(img, kBody, rgb(35, 84, 154));
+    strokePolyOutline(img, kBody, 2.2f, rgb(16, 18, 20));
+    fillConvexPoly(img, kCap, rgb(220, 224, 230));
+    strokePolyOutline(img, kCap, 2.0f, rgb(16, 18, 20));
+    fillCircle(img, 6.5f, 6.5f, 2.2f, rgb(16, 18, 20));
+    return img;
+}
+
+RgbaImage fbCursorPencilNo2() {
+    RgbaImage img = makeImage(CardMetrics::kCursorSize, CardMetrics::kCursorSize, rgb(0, 0, 0, 0));
+    static constexpr std::array<CursorFallbackPt, 3> kCone{{{6, 6}, {19, 10}, {10, 19}}};
+    static constexpr std::array<CursorFallbackPt, 4> kBody{{{17, 10}, {47, 40}, {40, 47}, {10, 17}}};
+    static constexpr std::array<CursorFallbackPt, 4> kFerrule{{{45, 38}, {51, 44}, {44, 51}, {38, 45}}};
+    static constexpr std::array<CursorFallbackPt, 4> kEraser{{{50, 43}, {57, 50}, {50, 57}, {43, 50}}};
+    fillConvexPoly(img, kCone, rgb(227, 193, 141));
+    strokePolyOutline(img, kCone, 2.0f, rgb(16, 18, 20));
+    fillConvexPoly(img, kBody, rgb(232, 185, 46));
+    strokePolyOutline(img, kBody, 2.2f, rgb(16, 18, 20));
+    fillConvexPoly(img, kFerrule, rgb(188, 194, 202));
+    strokePolyOutline(img, kFerrule, 2.0f, rgb(16, 18, 20));
+    fillConvexPoly(img, kEraser, rgb(220, 142, 150));
+    strokePolyOutline(img, kEraser, 2.0f, rgb(16, 18, 20));
+    fillCircle(img, 6.5f, 6.5f, 2.2f, rgb(24, 26, 30));
+    return img;
+}
+
+RgbaImage fbCursorDraftingCross() {
+    RgbaImage img = makeImage(CardMetrics::kCursorSize, CardMetrics::kCursorSize, rgb(0, 0, 0, 0));
+    drawLine(img, 10.0f, 32.5f, 55.0f, 32.5f, 5.0f, rgb(255, 255, 255));
+    drawLine(img, 32.5f, 10.0f, 32.5f, 55.0f, 5.0f, rgb(255, 255, 255));
+    strokeCircle(img, 32.5f, 32.5f, 11.0f, 3.6f, rgb(255, 255, 255));
+    drawLine(img, 10.0f, 32.5f, 55.0f, 32.5f, 2.2f, rgb(16, 18, 20));
+    drawLine(img, 32.5f, 10.0f, 32.5f, 55.0f, 2.2f, rgb(16, 18, 20));
+    strokeCircle(img, 32.5f, 32.5f, 11.0f, 1.6f, rgb(16, 18, 20));
+    fillCircle(img, 32.5f, 32.5f, 2.6f, rgb(16, 18, 20));
+    return img;
+}
+
+RgbaImage fbCursorCompactArrow() {
+    static constexpr std::array<CursorFallbackPt, 7> kPts{{{5, 4}, {5, 31}, {12, 24}, {17, 35}, {21, 33}, {16, 22}, {26, 22}}};
+    return makeArrowFallback(kPts, rgb(244, 246, 248), rgb(16, 18, 20), 2.5f);
+}
+
+using CursorFallbackFn = RgbaImage (*)();
+
+struct CursorSpec {
+    int hotX;
+    int hotY;
+    std::string_view svg;
+    CursorFallbackFn fallback;
+};
+
+constexpr std::string_view kSvgClassicWhite98 =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="5,4 5,45 15,35 22,50 28,47 21,32 35,32" fill="#FFFFFF" stroke="#101214" stroke-width="3.2" stroke-linejoin="miter"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgClassicBlack98 =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="5,4 5,45 15,35 22,50 28,47 21,32 35,32" fill="#14181E" stroke="#FFFFFF" stroke-width="3.4" stroke-linejoin="miter"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgLargeHighVis =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="5,4 5,56 18,44 27,60 35,56 26,40 44,40" fill="#FFE63B" stroke="#0C0E10" stroke-width="4.2" stroke-linejoin="miter"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgInvertedClassic =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="5,4 5,46 15,36 23,52 29,49 21,33 36,33" fill="none" stroke="#0A0C0E" stroke-width="5.6" stroke-linejoin="miter"/>)"
+    R"(<polygon points="5,4 5,46 15,36 23,52 29,49 21,33 36,33" fill="#262C34" stroke="#EEF2F6" stroke-width="2.4" stroke-linejoin="miter"/>)"
+    R"(<line x1="11" y1="16" x2="11" y2="33" stroke="#C8D0DA" stroke-width="1.8" stroke-linecap="round"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgClassicHand =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<path d="M18 28 L10 25 C7 25 6 30 9 33 L18 40 Z" fill="#FFFFFF" stroke="#101214" stroke-width="2.6" stroke-linejoin="round"/>)"
+    R"(<rect x="16" y="24" width="31" height="22" rx="6" fill="#FFFFFF" stroke="#101214" stroke-width="2.6"/>)"
+    R"(<rect x="18" y="5" width="8" height="24" rx="4" fill="#FFFFFF" stroke="#101214" stroke-width="2.6"/>)"
+    R"(<rect x="26" y="16" width="7" height="16" rx="3.5" fill="#FFFFFF" stroke="#101214" stroke-width="2.4"/>)"
+    R"(<rect x="33" y="18" width="7" height="15" rx="3.5" fill="#FFFFFF" stroke="#101214" stroke-width="2.4"/>)"
+    R"(<rect x="40" y="21" width="7" height="13" rx="3.5" fill="#FFFFFF" stroke="#101214" stroke-width="2.4"/>)"
+    R"(<rect x="18" y="24" width="27" height="18" rx="4" fill="#FFFFFF"/>)"
+    R"(<rect x="18" y="45" width="24" height="10" rx="2" fill="#E8ECEF" stroke="#101214" stroke-width="2.6"/>)"
+    R"(<line x1="26" y1="31" x2="26" y2="41" stroke="#5A6068" stroke-width="1.6" stroke-linecap="round"/>)"
+    R"(<line x1="33" y1="31" x2="33" y2="41" stroke="#5A6068" stroke-width="1.6" stroke-linecap="round"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgBallpointPen =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="6,6 17,10 10,17" fill="#D4D8DE" stroke="#101214" stroke-width="2.0" stroke-linejoin="round"/>)"
+    R"(<polygon points="15,10 50,45 45,50 10,15" fill="#23549A" stroke="#101214" stroke-width="2.2" stroke-linejoin="round"/>)"
+    R"(<line x1="16" y1="13" x2="46" y2="43" stroke="#5B8AD0" stroke-width="2.0"/>)"
+    R"(<line x1="34" y1="22" x2="48" y2="36" stroke="#122C54" stroke-width="3.0" stroke-linecap="round"/>)"
+    R"(<polygon points="48,43 56,51 51,56 43,48" fill="#DCE0E6" stroke="#101214" stroke-width="2.2" stroke-linejoin="round"/>)"
+    R"(<circle cx="6.5" cy="6.5" r="2.2" fill="#101214"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgPencilNo2 =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="6,6 19,10 10,19" fill="#E3C18D" stroke="#101214" stroke-width="2.0" stroke-linejoin="round"/>)"
+    R"(<polygon points="6,6 11,8 8,11" fill="#22252A"/>)"
+    R"(<polygon points="17,10 47,40 40,47 10,17" fill="#E8B92E" stroke="#101214" stroke-width="2.2" stroke-linejoin="round"/>)"
+    R"(<line x1="14" y1="14" x2="43" y2="43" stroke="#C8961A" stroke-width="2.4"/>)"
+    R"(<polygon points="45,38 51,44 44,51 38,45" fill="#BCC2CA" stroke="#101214" stroke-width="2.0" stroke-linejoin="round"/>)"
+    R"(<polygon points="50,43 57,50 50,57 43,50" fill="#DC8E96" stroke="#101214" stroke-width="2.2" stroke-linejoin="round"/>)"
+    R"(<circle cx="6.5" cy="6.5" r="2.0" fill="#1A1C20"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgDraftingCross =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<line x1="10" y1="32.5" x2="55" y2="32.5" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt"/>)"
+    R"(<line x1="32.5" y1="10" x2="32.5" y2="55" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt"/>)"
+    R"(<circle cx="32.5" cy="32.5" r="11" fill="none" stroke="#FFFFFF" stroke-width="3.6"/>)"
+    R"(<line x1="10" y1="32.5" x2="55" y2="32.5" stroke="#101214" stroke-width="2.2" stroke-linecap="butt"/>)"
+    R"(<line x1="32.5" y1="10" x2="32.5" y2="55" stroke="#101214" stroke-width="2.2" stroke-linecap="butt"/>)"
+    R"(<circle cx="32.5" cy="32.5" r="11" fill="none" stroke="#101214" stroke-width="1.6"/>)"
+    R"(<circle cx="32.5" cy="32.5" r="2.6" fill="#101214"/>)"
+    R"(</svg>)";
+
+constexpr std::string_view kSvgCompactArrow =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">)"
+    R"(<polygon points="5,4 5,31 12,24 17,35 21,33 16,22 26,22" fill="#F4F6F8" stroke="#101214" stroke-width="2.6" stroke-linejoin="miter"/>)"
+    R"(</svg>)";
+
+constexpr std::array<CursorSpec, 9> kCursorSpecs{{
+    {5, 5, kSvgClassicWhite98, fbCursorClassicWhite},
+    {5, 5, kSvgClassicBlack98, fbCursorClassicBlack},
+    {5, 5, kSvgLargeHighVis, fbCursorLargeHighVis},
+    {5, 5, kSvgInvertedClassic, fbCursorInverted},
+    {22, 7, kSvgClassicHand, fbCursorHand},
+    {6, 6, kSvgBallpointPen, fbCursorBallpointPen},
+    {6, 6, kSvgPencilNo2, fbCursorPencilNo2},
+    {32, 32, kSvgDraftingCross, fbCursorDraftingCross},
+    {5, 5, kSvgCompactArrow, fbCursorCompactArrow},
+}};
+
+} // namespace
 
 } // namespace bc98::detail
 
@@ -1124,6 +1562,23 @@ std::filesystem::path bakeryAssetsDir() {
     return state.assetsDir;
 }
 
+void setBakeryFontPath(const std::filesystem::path& fontPath) {
+    auto& state = detail::fontCache();
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.fontPath = fontPath;
+#ifdef BC98_HAS_NUSKI_PNG
+    state.resolved = false;
+    state.face.reset();
+    state.glyphs.clear();
+#endif
+}
+
+std::filesystem::path bakeryFontPath() {
+    auto& state = detail::fontCache();
+    std::lock_guard<std::mutex> lock(state.mutex);
+    return state.fontPath;
+}
+
 std::size_t loadedBakeryRasterCount() {
     auto& state = detail::rasterCache();
     std::lock_guard<std::mutex> lock(state.mutex);
@@ -1138,17 +1593,36 @@ std::size_t loadedBakeryRasterCount() {
 RgbaImage bakeEmptySlot(std::uint8_t variant) {
     using namespace detail;
     RgbaImage img = makeImage(CardMetrics::kCardWidth, CardMetrics::kCardHeight, rgb(0, 0, 0, 0));
-    // Classic 1998 recessed empty card well: sharp 0px corners, subtle 1px sunken bevel.
-    fillRect(img, 2, 2, 156, 220, rgb(0, 0, 0, 30));
-    fillRect(img, 2, 2, 156, 1, rgb(0, 0, 0, 108));
-    fillRect(img, 2, 2, 1, 220, rgb(0, 0, 0, 108));
-    fillRect(img, 2, 221, 156, 1, rgb(255, 255, 255, 76));
-    fillRect(img, 157, 2, 1, 220, rgb(255, 255, 255, 76));
-
-    const Color markCol = rgb(232, 238, 232, 128);
-    const Color subCol = rgb(224, 232, 224, 68);
+    const Color markCol = rgb(236, 246, 230, 122);
+    const Color subCol = rgb(228, 242, 224, 108);
     drawSlotVariantMark(img, static_cast<std::uint8_t>(variant % 5u), markCol, subCol);
     return img;
+}
+
+RgbaImage bakeCursorSprite(CursorStyle style, int& outHotspotX, int& outHotspotY) {
+    using namespace detail;
+    const auto idx = static_cast<std::size_t>(style);
+    if (idx == 0u || idx > kCursorSpecs.size()) {
+        outHotspotX = 0;
+        outHotspotY = 0;
+        return makeImage(CardMetrics::kCursorSize, CardMetrics::kCursorSize, rgb(0, 0, 0, 0));
+    }
+    const CursorSpec& spec = kCursorSpecs[idx - 1u];
+    outHotspotX = spec.hotX;
+    outHotspotY = spec.hotY;
+#ifdef BC98_HAS_NUSKI_PNG
+    if (auto raster = nuski::gfx::rasterizeSvg(spec.svg, CardMetrics::kCursorSize, CardMetrics::kCursorSize)) {
+        if (raster->width == CardMetrics::kCursorSize && raster->height == CardMetrics::kCursorSize &&
+            raster->pixels.size() == static_cast<std::size_t>(CardMetrics::kCursorSize) * CardMetrics::kCursorSize * 4u) {
+            RgbaImage out;
+            out.width = raster->width;
+            out.height = raster->height;
+            out.pixels = std::move(raster->pixels);
+            return out;
+        }
+    }
+#endif
+    return spec.fallback();
 }
 
 } // namespace bc98

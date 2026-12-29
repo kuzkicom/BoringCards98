@@ -115,6 +115,7 @@ void testDurakThrowInDefenseAndTake() {
     GameState s;
     std::vector<GameEvent> ev;
     worldHandler().deal(s, GameId::Durak, 1u);
+    assert(s.piles[5].label.empty() && std::abs(s.piles[5].normX - 0.50f) < 1e-4f);
     s.trumpSuit = Suit::Hearts;
     s.piles[0].cards = {Card::make(Suit::Clubs, Rank::Seven, true),
                         Card::make(Suit::Spades, Rank::Seven, true),
@@ -124,14 +125,17 @@ void testDurakThrowInDefenseAndTake() {
     s.piles[2].cards.clear();
     s.piles[3].cards.clear();
 
-    // Attack with 7♣ -> Gary covers with 10♣ -> Throw-in 7♠ (matches 7 on table), King♦ rejected!
+    // Attack with 7♣ -> Opponent covers with 10♣ -> Throw-in 7♠ (matches 7 on table), King♦ rejected!
     assert(worldHandler().apply(s, {Move::Kind::Transfer, 0, 0, 5, 0}, ev));
+    assert(std::abs(s.piles[5].normX - 0.50f) < 1e-4f);
     assert(s.aiTurnPending);
     assert(worldHandler().stepAi(s, ev));
     assert(s.piles[5].cards.size() == 2u);
     assert(!worldHandler().apply(s, {Move::Kind::Transfer, 0, 1, 6, 0}, ev)); // K♦ not on table
     assert(worldHandler().apply(s, {Move::Kind::Transfer, 0, 0, 6, 0}, ev));  // 7♠ throw-in!
     assert(s.piles[6].cards.size() == 1u);
+    assert(s.piles[5].normX < 0.50f && s.piles[6].normX > 0.50f);
+    assert(std::abs((s.piles[5].normX + s.piles[6].normX) * 0.5f - 0.50f) < 1e-4f);
 
     // Test Defender "Take Cards" when Gary attacks South.
     GameState s2;
@@ -145,7 +149,8 @@ void testDurakThrowInDefenseAndTake() {
     const std::size_t before = s2.piles[0].cards.size();
     assert(worldHandler().apply(s2, {Move::Kind::Action, -1, -1, -1, 1}, ev)); // Take Cards
     assert(s2.piles[0].cards.size() == before + 1u);
-    assert(s2.extra[0] == 1); // Gary retains attack after Take!
+    assert(std::abs(s2.piles[5].normX - 0.50f) < 1e-4f);
+    assert(s2.extra[0] == 1); // Opponent retains attack after Take!
     assertWorldCardConservation(s2, 36u);
 }
 

@@ -45,6 +45,53 @@ void assertNoJargon(std::string_view text) {
     assert(!hasText(text, "Supervisor"));
     assert(!hasText(text, "SOP Manual"));
     assert(!hasText(text, "Department of Standardized Recreation"));
+    assert(!hasText(text, "Gary"));
+    assert(!hasText(text, "Brenda"));
+    assert(!hasText(text, "Carl"));
+    assert(!hasText(text, "ISO-9001"));
+    assert(!hasText(text, "Operator"));
+    assert(!hasText(text, "Colleague"));
+    assert(!hasText(text, "colleague"));
+    assert(!hasText(text, "Bito Archive"));
+    assert(!hasText(text, "Unstructured Floor"));
+    assert(!hasText(text, "Procedure "));
+}
+
+void testCatalogAndStylesClean() {
+    assert(allGames().size() == static_cast<std::size_t>(GameId::Count));
+    assert(allBackStyles().size() == static_cast<std::size_t>(BackStyle::Count));
+    assert(allFaceStyles().size() == static_cast<std::size_t>(FaceStyle::Count));
+    assert(allFeltStyles().size() == static_cast<std::size_t>(FeltStyle::Count));
+    assert(allCursorStyles().size() == 10);
+    for (const auto& g : allGames()) {
+        assertNoJargon(g.code);
+        assertNoJargon(g.name);
+        assertNoJargon(g.subtitle);
+        assertNoJargon(g.summary);
+        assert(g.code.size() >= 3 && g.code[0] == 'G');
+    }
+    for (const auto& s : allBackStyles()) {
+        assertNoJargon(s.code);
+        assertNoJargon(s.name);
+        assertNoJargon(s.subtitle);
+    }
+    for (const auto& s : allFaceStyles()) {
+        assertNoJargon(s.code);
+        assertNoJargon(s.name);
+        assertNoJargon(s.subtitle);
+    }
+    for (const auto& s : allFeltStyles()) {
+        assertNoJargon(s.code);
+        assertNoJargon(s.name);
+        assertNoJargon(s.subtitle);
+    }
+    for (const auto& s : allCursorStyles()) {
+        assertNoJargon(s.code);
+        assertNoJargon(s.name);
+        assertNoJargon(s.subtitle);
+    }
+    assert(!hasText(categoryName(GameCategory::TrickTaking), "Colleague"));
+    assert(!hasText(categoryName(GameCategory::Spatial), "Floor Recovery"));
 }
 
 void assertCoreManualFields(GameId id) {
@@ -167,7 +214,7 @@ void testSpecialPatienceAndSpatial() {
     fc.piles.push_back(makePile(PileRole::Tableau, "Col 1", {c9d}));
     fc.piles.push_back(makePile(PileRole::FreeCell, "Buffer 1", {}));
     const GuidanceState gFc = computeGuidance(fc, {{Move::Kind::Transfer, 0, 0, 1, 0}}, 0, 0);
-    assert(findTipWhy(gFc.hoverTargets, 1) == "Free buffer");
+    assert(findTipWhy(gFc.hoverTargets, 1) == "Free cell");
 
     GameState pyr;
     pyr.id = GameId::Pyramid;
@@ -185,7 +232,7 @@ void testSpecialPatienceAndSpatial() {
     GameState p52;
     p52.id = GameId::FiftyTwoPickup;
     const Card floorCard = Card::make(Suit::Clubs, Rank::Five, true);
-    p52.piles.push_back(makePile(PileRole::ScatterFloor, "Office Floor", {floorCard}));
+    p52.piles.push_back(makePile(PileRole::ScatterFloor, "Table", {floorCard}));
     const GuidanceState g52 = computeGuidance(p52, {{Move::Kind::ClickPile, 0, 0, -1, 0}}, 0, 0);
     assert(containsPile(g52.playablePileIndices, 0));
     assert(findTipWhy(g52.hoverTargets, 0) == "Recover card");
@@ -242,7 +289,7 @@ void testWorldAndTrickGuidance() {
 void testCasinoMeldAndHints() {
     GameState bj;
     bj.id = GameId::Blackjack;
-    bj.phaseLabel = "Operator Decision";
+    bj.phaseLabel = "Your Turn";
     bj.bankroll = 140;
     bj.actions.push_back({"hit", "Hit", 1, true, true});
     bj.actions.push_back({"stand", "Stand", 2, true, false});
@@ -307,6 +354,7 @@ void testHintEdgeCases() {
 } // namespace
 
 int main() {
+    testCatalogAndStylesClean();
     testAll40Manuals();
     testKlondikeGuidance();
     testSpecialPatienceAndSpatial();

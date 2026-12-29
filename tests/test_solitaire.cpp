@@ -79,9 +79,8 @@ void assertCardConservation(const GameState& s) {
     assertNormalizedCoords(s);
     if (isSpiderSubset(s.id)) {
         assertSpiderMultiplicity(s, s.id);
-    } else {
-        assertUniqueCardConservation(s, expectedCardCount(s.id));
     }
+    assertUniqueCardConservation(s, expectedCardCount(s.id));
 }
 
 void assertStatesEqual(const GameState& a, const GameState& b) {

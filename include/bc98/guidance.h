@@ -33,6 +33,7 @@ struct GameManual {
 struct GuidanceState {
     std::string activeDirective;
     std::string ruleReminder;
+    std::string compactReminder;
     std::vector<std::uint8_t> playableCardUids;
     std::vector<int> playablePileIndices;
     std::vector<TargetTip> hoverTargets;

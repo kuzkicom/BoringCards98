@@ -33,13 +33,16 @@ enum class Rank : std::uint8_t {
     BigJoker = 15,
 };
 
-// Packed 1-byte card identity:
+// Packed face and deck:
 //   bits 0..3: rank (1..13)
 //   bits 4..5: suit (0..3)
 //   bit 6:     deck copy (0..1)
 //   bit 7:     faceUp (0=down, 1=up)
 struct Card {
     std::uint8_t raw{0};
+    // Reduced-suit Spider has up to eight copies of the same printed face.
+    // Preserve the physical card across moves, flips and undo.
+    std::uint8_t serial{255};
 
     static constexpr Card make(Suit s, Rank r, bool up = false, std::uint8_t deckCopy = 0) noexcept {
         return {static_cast<std::uint8_t>(
@@ -64,16 +67,20 @@ struct Card {
     }
     constexpr bool isBlack() const noexcept { return !isRed(); }
     constexpr std::uint8_t uid() const noexcept {
+        if (serial != 255u) return serial;
         if (rankValue() == 14) return static_cast<std::uint8_t>(104u + deck());
         if (rankValue() == 15) return static_cast<std::uint8_t>(106u + deck());
         return static_cast<std::uint8_t>(
             deck() * 52u + static_cast<std::uint8_t>(suit()) * 13u + (rankValue() > 0 ? rankValue() - 1u : 0u));
     }
+    constexpr std::uint8_t faceId() const noexcept {
+        return make(suit(), rank()).uid();
+    }
     constexpr Card flipped(bool up) const noexcept {
-        return {static_cast<std::uint8_t>(up ? (raw | 0x80u) : (raw & 0x7Fu))};
+        return {static_cast<std::uint8_t>(up ? (raw | 0x80u) : (raw & 0x7Fu)), serial};
     }
     constexpr void setFaceUp(bool up) noexcept { raw = flipped(up).raw; }
-    constexpr bool sameIdentity(Card other) const noexcept { return (raw & 0x7Fu) == (other.raw & 0x7Fu); }
+    constexpr bool sameIdentity(Card other) const noexcept { return serial == other.serial && (raw & 0x7Fu) == (other.raw & 0x7Fu); }
     constexpr bool operator==(const Card&) const noexcept = default;
 
     std::string shortName() const {

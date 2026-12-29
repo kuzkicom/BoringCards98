@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.24)
-project(BoringCards98 VERSION 1.0.0 LANGUAGES CXX)
+project(BoringCards98 VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(BC98_ENGINE_ONLY "Build only headless engine and bakery libraries/tests (no Nuski)" OFF)
 option(BC98_SANITIZERS "Enable ASan + UBSan" OFF)
+option(BC98_FETCH_NUSKI "Fetch Nuski from GitHub when NUSKI_SOURCE_DIR is not present locally" ON)
 set(NUSKI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../devtech/nuski" CACHE PATH "Path to Nuski source tree")
 
 add_library(bc98_warnings INTERFACE)
@@ -87,20 +88,32 @@ if(TARGET bc98_patience AND TARGET bc98_multi AND TARGET bc98_world AND TARGET b
   target_link_libraries(bc98_engine PUBLIC bc98_patience bc98_multi bc98_world bc98_guidance PRIVATE bc98_warnings)
 endif()
 
-if(NOT BC98_ENGINE_ONLY AND EXISTS "${NUSKI_SOURCE_DIR}/CMakeLists.txt")
+if(NOT BC98_ENGINE_ONLY)
   set(NUSKI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(NUSKI_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
   set(NUSKI_INSTALL OFF CACHE BOOL "" FORCE)
   if(BC98_SANITIZERS)
     set(NUSKI_SANITIZERS ON CACHE BOOL "" FORCE)
   endif()
-  add_subdirectory("${NUSKI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/nuski-deps" EXCLUDE_FROM_ALL)
+  if(EXISTS "${NUSKI_SOURCE_DIR}/CMakeLists.txt")
+    add_subdirectory("${NUSKI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/nuski-deps" EXCLUDE_FROM_ALL)
+  elseif(BC98_FETCH_NUSKI)
+    include(FetchContent)
+    FetchContent_Declare(
+      nuski
+      GIT_REPOSITORY https://github.com/kuzkicom/nuski.git
+      GIT_TAG main
+      GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(nuski)
+  endif()
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/render/bakery.cpp")
   add_library(bc98_bakery STATIC
     src/render/bakery.cpp
     src/render/bakery_backs.cpp
+    src/render/bakery_print.cpp
     src/render/bakery_faces.cpp
     src/render/bakery_felts.cpp)
   target_include_directories(bc98_bakery PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -122,58 +135,49 @@ endif()
 
 if(NOT BC98_ENGINE_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" AND TARGET bc98_engine AND TARGET bc98_bakery AND TARGET Nuski::app)
 
-  add_executable(boringcards98
-    src/main.cpp
+  # Compile the desktop once so tests and the shipped program exercise identical code.
+  add_library(bc98_desktop STATIC
     src/render/card_anim.cpp
     src/render/table_widget.cpp
     src/audio/sound_director.cpp
     src/persist/ledger.cpp
     src/persist/form52b_pdf.cpp
     src/shell/boss_key.cpp
+    src/shell/desktop.cpp
+    src/shell/styles.cpp
+    src/shell/style_chooser.cpp
+    src/shell/stationery.cpp
+    src/shell/activities.cpp
+    src/shell/printing.cpp
     src/shell/app_shell.cpp)
-  target_include_directories(boringcards98 PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src")
-  target_compile_definitions(boringcards98 PRIVATE
+  target_include_directories(bc98_desktop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(bc98_desktop PUBLIC
     BC98_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-    BC98_FALLBACK_FONT="${NUSKI_SOURCE_DIR}/tests/fixtures/test_sans.ttf")
-  target_link_libraries(boringcards98 PRIVATE
-    bc98_engine
-    bc98_bakery
-    Nuski::app
-    Nuski::agent
-    Nuski::audio
-    Nuski::store
-    Nuski::pdf
-    Nuski::devtools
-    bc98_warnings)
+    BC98_FALLBACK_FONT="${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/LiberationSans-Regular.ttf")
+  target_link_libraries(bc98_desktop PUBLIC bc98_engine bc98_bakery Nuski::app
+    Nuski::agent Nuski::audio Nuski::store Nuski::pdf Nuski::devtools bc98_warnings)
+  add_executable(boringcards98 src/main.cpp)
+  target_link_libraries(boringcards98 PRIVATE bc98_desktop)
 
-  if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_app_integration.cpp")
-    add_executable(test_app_integration
-      tests/test_app_integration.cpp
-      src/render/card_anim.cpp
-      src/render/table_widget.cpp
-      src/audio/sound_director.cpp
-      src/persist/ledger.cpp
-      src/persist/form52b_pdf.cpp
-      src/shell/boss_key.cpp
-      src/shell/app_shell.cpp)
-    target_include_directories(test_app_integration PRIVATE
-      "${CMAKE_CURRENT_SOURCE_DIR}/include"
-      "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_compile_definitions(test_app_integration PRIVATE
-      BC98_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-      BC98_FALLBACK_FONT="${NUSKI_SOURCE_DIR}/tests/fixtures/test_sans.ttf")
-    target_link_libraries(test_app_integration PRIVATE
-      bc98_engine
-      bc98_bakery
-      Nuski::app
-      Nuski::agent
-      Nuski::audio
-      Nuski::store
-      Nuski::pdf
-      Nuski::devtools
-      bc98_warnings)
-    add_test(NAME test_app_integration COMMAND test_app_integration)
+  if(BUILD_TESTING)
+    foreach(name IN ITEMS app_integration sessions)
+      add_executable(test_${name} tests/test_${name}.cpp)
+      target_link_libraries(test_${name} PRIVATE bc98_desktop)
+      add_test(NAME test_${name} COMMAND test_${name})
+    endforeach()
+  endif()
+
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(TARGETS boringcards98 RUNTIME DESTINATION bin)
+    install(DIRECTORY assets/ DESTINATION share/boringcards98/assets)
+    install(FILES README.md THIRD_PARTY_NOTICES.md DESTINATION share/doc/boringcards98)
+    install(DIRECTORY LICENSES DESTINATION share/doc/boringcards98)
+    install(FILES packaging/boringcards98.desktop DESTINATION share/applications)
+    install(FILES packaging/boringcards98.svg DESTINATION share/icons/hicolor/scalable/apps)
+    set(CPACK_GENERATOR "TGZ")
+    set(CPACK_PACKAGE_NAME "BoringCards98")
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+    set(CPACK_PACKAGE_FILE_NAME "BoringCards98-${PROJECT_VERSION}-Linux-${CMAKE_SYSTEM_PROCESSOR}")
+    include(CPack)
   endif()
 endif()

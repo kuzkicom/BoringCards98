@@ -109,7 +109,7 @@ void transferSlice(GameState& s, int srcIdx, std::size_t start, int dstIdx, std:
 
 void markVictory(GameState& s, int dstPile, const std::string& note, std::vector<GameEvent>& ev) {
     s.outcome = GameOutcome::Won;
-    s.phaseLabel = "Filing Complete";
+    s.phaseLabel = "Complete";
     s.statusNote = note;
     const float nx = (dstPile >= 0 && dstPile < static_cast<int>(s.piles.size()))
                          ? s.piles[static_cast<std::size_t>(dstPile)].normX
@@ -120,7 +120,7 @@ void markVictory(GameState& s, int dstPile, const std::string& note, std::vector
 
 void markDefeat(GameState& s, const std::string& note, std::vector<GameEvent>& ev) {
     s.outcome = GameOutcome::Lost;
-    s.phaseLabel = "Filing Stalled";
+    s.phaseLabel = "No Moves";
     s.statusNote = note;
     ev.push_back({GameEventKind::Defeat, 255, -1, -1, 0.5f, s.score, note});
 }
@@ -293,7 +293,7 @@ bool applyKlondikeStockClick(GameState& s, std::vector<GameEvent>& ev) {
     if (!s.piles[kKlStock].cards.empty()) {
         drawStockToWaste(s, kKlStock, kKlWaste, klondikeDrawCount(s.id), ev);
         ++s.moves;
-        s.statusNote = "Inventory drawn from stock.";
+        s.statusNote = "Drew from stock.";
         return true;
     }
     if (s.piles[kKlWaste].cards.empty()) return false;
@@ -301,7 +301,7 @@ bool applyKlondikeStockClick(GameState& s, std::vector<GameEvent>& ev) {
     ++s.extra[0];
     if (s.extra[0] > 1) s.score = std::max(0, s.score - 20);
     ++s.moves;
-    s.statusNote = "Waste tray recycled back to stock (pass " + std::to_string(s.extra[0] + 1) + ").";
+    s.statusNote = "Waste recycled back to stock (pass " + std::to_string(s.extra[0] + 1) + ").";
     return true;
 }
 
@@ -310,26 +310,26 @@ void scoreKlondikeTransfer(GameState& s, int src, int dst, Card lead, std::vecto
         s.score += 10;
         ev.push_back({GameEventKind::FoundationDeposit, lead.uid(), src, dst,
                       s.piles[static_cast<std::size_t>(dst)].normX, 10, ""});
-        s.statusNote = "Filed " + lead.shortName() + " onto foundation.";
+        s.statusNote = "Moved " + lead.shortName() + " to foundation.";
     } else if (src == kKlWaste) {
         s.score += 5;
-        s.statusNote = "Allocated " + lead.shortName() + " from waste to tableau.";
+        s.statusNote = "Moved " + lead.shortName() + " from waste to tableau.";
     } else if (src >= kKlFoundStart && src <= kKlFoundEnd) {
         s.score = std::max(0, s.score - 15);
-        s.statusNote = "Requisitioned " + lead.shortName() + " back from foundation.";
+        s.statusNote = "Moved " + lead.shortName() + " back from foundation.";
     } else {
         s.statusNote = "Relocated " + lead.shortName() + " across tableau.";
     }
 }
 
 bool applyKlondike(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Filing already complete.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kKlStock) {
         if (applyKlondikeStockClick(s, ev)) return true;
-        return rejectMove(ev, m, "Notice: Stock and waste trays are both exhausted.");
+        return rejectMove(ev, m, "Stock and waste piles are both empty.");
     }
     if (m.kind != Move::Kind::Transfer || !isValidKlondikeTransfer(s, m)) {
-        return rejectMove(ev, m, "Notice: Placement violates Klondike sorting rules.");
+        return rejectMove(ev, m, "Illegal Klondike move.");
     }
     const Card lead = s.piles[static_cast<std::size_t>(m.srcPile)].cards[static_cast<std::size_t>(m.cardIndex)];
     transferSlice(s, m.srcPile, static_cast<std::size_t>(m.cardIndex), m.dstPile, ev);
@@ -337,7 +337,7 @@ bool applyKlondike(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
     if (m.srcPile >= kKlTabStart) flipTopIfFaceDown(s, m.srcPile, ev, 5);
     ++s.moves;
     if (totalCardsInRange(s, kKlFoundStart, kKlFoundEnd) == 52u) {
-        markVictory(s, m.dstPile, "All 52 items filed in compliant Klondike order.", ev);
+        markVictory(s, m.dstPile, "All 52 cards moved to foundations. You win!", ev);
     }
     return true;
 }
@@ -446,8 +446,8 @@ constexpr int kFcTabStart = 8;
 constexpr int kFcTabEnd = 15;
 
 void dealFreeCell(GameState& s, GameId id, std::uint32_t seed) {
-    resetPatienceState(s, id, seed, "Four-Buffer Holding",
-                       "FreeCell Deal #" + std::to_string(seed) + " issued. Use 4 holding buffers to collate suits A-K.");
+    resetPatienceState(s, id, seed, "Playing",
+                       "FreeCell Deal #" + std::to_string(seed) + ". Use 4 open cells to build suits A-K.");
     const auto deck = dealFreeCellClassic(seed);
     s.piles.reserve(16);
     for (int i = 0; i < 4; ++i) {
@@ -510,8 +510,8 @@ bool isValidFreeCellMove(const GameState& s, const Move& m) noexcept {
 }
 
 bool applyFreeCell(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: FreeCell filing already concluded.");
-    if (!isValidFreeCellMove(s, m)) return rejectMove(ev, m, "Notice: Exceeds FreeCell buffer capacity or rank order.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "FreeCell game is already complete.");
+    if (!isValidFreeCellMove(s, m)) return rejectMove(ev, m, "Illegal FreeCell move or exceeds free-cell capacity.");
     const Card lead = s.piles[static_cast<std::size_t>(m.srcPile)].cards[static_cast<std::size_t>(m.cardIndex)];
     transferSlice(s, m.srcPile, static_cast<std::size_t>(m.cardIndex), m.dstPile, ev);
     ++s.moves;
@@ -519,14 +519,14 @@ bool applyFreeCell(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
         s.score += 10;
         ev.push_back({GameEventKind::FoundationDeposit, lead.uid(), m.srcPile, m.dstPile,
                       s.piles[static_cast<std::size_t>(m.dstPile)].normX, 10, ""});
-        s.statusNote = "Archived " + lead.shortName() + " onto foundation.";
+        s.statusNote = "Moved " + lead.shortName() + " to foundation.";
     } else if (m.dstPile <= kFcFreeEnd) {
-        s.statusNote = "Placed " + lead.shortName() + " into temporary holding buffer.";
+        s.statusNote = "Placed " + lead.shortName() + " into an open cell.";
     } else {
         s.statusNote = "Transferred stack led by " + lead.shortName() + ".";
     }
     if (totalCardsInRange(s, kFcFoundStart, kFcFoundEnd) == 52u) {
-        markVictory(s, m.dstPile, "All 52 items collated via FreeCell holding protocol.", ev);
+        markVictory(s, m.dstPile, "All 52 cards moved to foundations. FreeCell complete!", ev);
     }
     return true;
 }
@@ -624,7 +624,9 @@ std::vector<Card> buildSpiderDeck(GameId id, Rng& rng) {
         for (int copy = 0; copy < copiesPerSuit; ++copy) {
             const auto deckBit = static_cast<std::uint8_t>(copy & 1);
             for (std::uint8_t r = 1; r <= 13; ++r) {
-                deck.push_back(Card::make(static_cast<Suit>(sIdx), static_cast<Rank>(r), false, deckBit));
+                auto card = Card::make(static_cast<Suit>(sIdx), static_cast<Rank>(r), false, deckBit);
+                if (suitCount < 4) card.serial = static_cast<std::uint8_t>(deck.size());
+                deck.push_back(card);
             }
         }
     }
@@ -633,8 +635,8 @@ std::vector<Card> buildSpiderDeck(GameId id, Rng& rng) {
 }
 
 void dealSpider(GameState& s, GameId id, std::uint32_t seed) {
-    resetPatienceState(s, id, seed, "Eight-Run Collation",
-                       "Spider initialized (104 items). Assemble 8 same-suit K-to-A runs.");
+    resetPatienceState(s, id, seed, "Playing",
+                       "Spider dealt (104 cards). Build 8 same-suit K-to-A runs.");
     s.score = 500;
     auto deck = buildSpiderDeck(id, s.rng);
     s.piles.reserve(19);
@@ -694,11 +696,11 @@ void collectCompletedSpiderRun(GameState& s, int colIdx, std::vector<GameEvent>&
         transferSlice(s, colIdx, start, dst, ev);
         s.score += 100;
         ev.push_back({GameEventKind::FoundationDeposit, king.uid(), colIdx, dst,
-                      s.piles[static_cast<std::size_t>(dst)].normX, 100, "Complete K-to-A run archived."});
+                      s.piles[static_cast<std::size_t>(dst)].normX, 100, "Complete K-to-A run cleared."});
         flipTopIfFaceDown(s, colIdx, ev, 0);
-        s.statusNote = "Completed same-suit K-to-A run archived (+100).";
+        s.statusNote = "Completed same-suit K-to-A run cleared (+100).";
         if (totalCardsInRange(s, kSpFoundStart, kSpFoundEnd) == 104u) {
-            markVictory(s, dst, "All 8 same-suit runs archived. Spider collation complete.", ev);
+            markVictory(s, dst, "All 8 same-suit runs cleared. Spider complete!", ev);
         }
     }
 }
@@ -738,26 +740,26 @@ bool applySpiderStock(GameState& s, std::vector<GameEvent>& ev) {
     }
     ++s.moves;
     s.score = std::max(0, s.score - 1);
-    s.statusNote = "Issued 10 stock items across tableau columns.";
+    s.statusNote = "Dealt 10 stock cards across tableau columns.";
     for (int c = kSpTabStart; c <= kSpTabEnd; ++c) collectCompletedSpiderRun(s, c, ev);
     return true;
 }
 
 bool applySpider(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Spider collation already complete.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Spider game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kSpStock) {
         if (applySpiderStock(s, ev)) return true;
-        return rejectMove(ev, m, "Notice: Fill all empty columns before dealing from stock.");
+        return rejectMove(ev, m, "Fill all empty columns before dealing from stock.");
     }
     if (!isValidSpiderTransfer(s, m)) {
-        return rejectMove(ev, m, "Notice: Spider requires same-suit movable runs onto rank+1.");
+        return rejectMove(ev, m, "Spider requires same-suit descending runs onto rank+1.");
     }
     const Card lead = s.piles[static_cast<std::size_t>(m.srcPile)].cards[static_cast<std::size_t>(m.cardIndex)];
     transferSlice(s, m.srcPile, static_cast<std::size_t>(m.cardIndex), m.dstPile, ev);
     flipTopIfFaceDown(s, m.srcPile, ev, 0);
     ++s.moves;
     s.score = std::max(0, s.score - 1);
-    s.statusNote = "Shifted run led by " + lead.shortName() + ".";
+    s.statusNote = "Moved run led by " + lead.shortName() + ".";
     collectCompletedSpiderRun(s, m.dstPile, ev);
     return true;
 }
@@ -900,8 +902,8 @@ bool isValidYukonMove(const GameState& s, const Move& m) noexcept {
 }
 
 bool applyYukon(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Yukon procedure already complete.");
-    if (!isValidYukonMove(s, m)) return rejectMove(ev, m, "Notice: Invalid Yukon transfer.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Yukon game is already complete.");
+    if (!isValidYukonMove(s, m)) return rejectMove(ev, m, "Invalid Yukon move.");
     const Card lead = s.piles[static_cast<std::size_t>(m.srcPile)].cards[static_cast<std::size_t>(m.cardIndex)];
     transferSlice(s, m.srcPile, static_cast<std::size_t>(m.cardIndex), m.dstPile, ev);
     flipTopIfFaceDown(s, m.srcPile, ev, 5);
@@ -910,12 +912,12 @@ bool applyYukon(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
         s.score += 10;
         ev.push_back({GameEventKind::FoundationDeposit, lead.uid(), m.srcPile, m.dstPile,
                       s.piles[static_cast<std::size_t>(m.dstPile)].normX, 10, ""});
-        s.statusNote = "Filed " + lead.shortName() + " onto Yukon foundation.";
+        s.statusNote = "Moved " + lead.shortName() + " to Yukon foundation.";
     } else {
         s.statusNote = "Transferred group led by " + lead.shortName() + ".";
     }
     if (totalCardsInRange(s, kYkFoundStart, kYkFoundEnd) == 52u) {
-        markVictory(s, m.dstPile, "All 52 Yukon items collated onto foundations.", ev);
+        markVictory(s, m.dstPile, "All 52 cards moved to foundations. Yukon complete!", ev);
     }
     return true;
 }
@@ -1054,9 +1056,9 @@ bool hasTriPeaksMove(const GameState& s) noexcept {
 
 void updateTriPeaksOutcome(GameState& s, std::vector<GameEvent>& ev) {
     if (totalCardsInRange(s, 0, kTpPeaks - 1) == 0u) {
-        markVictory(s, kTpWaste, "All three inventory peaks cleared.", ev);
+        markVictory(s, kTpWaste, "All three peaks cleared!", ev);
     } else if (!hasTriPeaksMove(s)) {
-        markDefeat(s, "Stock depleted with no adjacent peak items remaining.", ev);
+        markDefeat(s, "Stock empty with no playable peak cards remaining.", ev);
     }
 }
 
@@ -1069,9 +1071,9 @@ int extractTriPeaksPeakIndex(const Move& m) noexcept {
 }
 
 bool applyTriPeaks(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: TriPeaks procedure concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "TriPeaks game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kTpStock) {
-        if (s.piles[kTpStock].cards.empty()) return rejectMove(ev, m, "Notice: Stock tray is empty.");
+        if (s.piles[kTpStock].cards.empty()) return rejectMove(ev, m, "Stock pile is empty.");
         drawStockToWaste(s, kTpStock, kTpWaste, 1, ev);
         s.extra[0] = 0;
         ++s.moves;
@@ -1080,11 +1082,11 @@ bool applyTriPeaks(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
         return true;
     }
     const int p = extractTriPeaksPeakIndex(m);
-    if (p < 0 || !isTriPeaksExposed(s, p)) return rejectMove(ev, m, "Notice: Target card is covered or unavailable.");
+    if (p < 0 || !isTriPeaksExposed(s, p)) return rejectMove(ev, m, "Target card is covered or unavailable.");
     const Card c = s.piles[static_cast<std::size_t>(p)].cards.back();
     const Card w = s.piles[kTpWaste].cards.back();
     if (!isAdjacentWrapRank(c.rankValue(), w.rankValue())) {
-        return rejectMove(ev, m, "Notice: Card must differ by +/-1 rank from Waste top.");
+        return rejectMove(ev, m, "Card must differ by +/-1 rank from Waste top.");
     }
     transferSlice(s, p, 0, kTpWaste, ev);
     ++s.extra[0];
@@ -1141,7 +1143,7 @@ constexpr std::array<std::pair<int, int>, 28> kPyChildren{{
 }};
 
 void dealPyramid(GameState& s, GameId id, std::uint32_t seed) {
-    resetPatienceState(s, id, seed, "Base-13 Reconciliation",
+    resetPatienceState(s, id, seed, "Pair to 13",
                        "Pyramid initialized. Clear exposed Kings alone or pairs summing to 13.");
     s.extra[0] = -1;
     s.extra[1] = 0;
@@ -1200,7 +1202,7 @@ bool hasAnyPyramidAction(const GameState& s) noexcept {
 
 void updatePyramidOutcome(GameState& s, std::vector<GameEvent>& ev) {
     if (totalCardsInRange(s, 0, kPySlots - 1) == 0u) {
-        markVictory(s, kPyFound, "All 28 pyramid entries reconciled to Base-13.", ev);
+        markVictory(s, kPyFound, "All 28 pyramid cards cleared!", ev);
     } else if (s.extra[0] < 0 && !hasAnyPyramidAction(s)) {
         markDefeat(s, "No remaining Base-13 pairs or stock passes.", ev);
     }
@@ -1225,7 +1227,7 @@ bool applyPyramidKing(GameState& s, int p, std::vector<GameEvent>& ev) {
     depositPyramidCard(s, p, 20, ev);
     s.score += 20;
     ++s.moves;
-    s.statusNote = "Cleared King " + c.shortName() + " (Base-13 direct filing).";
+    s.statusNote = "Cleared King " + c.shortName() + " (13).";
     updatePyramidOutcome(s, ev);
     return true;
 }
@@ -1238,7 +1240,7 @@ bool applyPyramidPair(GameState& s, int p1, int p2, std::vector<GameEvent>& ev) 
     depositPyramidCard(s, p2, 15, ev);
     s.score += 30;
     ++s.moves;
-    s.statusNote = "Reconciled pair " + c1.shortName() + " + " + c2.shortName() + " = 13.";
+    s.statusNote = "Cleared pair " + c1.shortName() + " + " + c2.shortName() + " = 13.";
     updatePyramidOutcome(s, ev);
     return true;
 }
@@ -1296,17 +1298,17 @@ bool applyPyramidTransfer(GameState& s, const Move& m, std::vector<GameEvent>& e
 }
 
 bool applyPyramid(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Pyramid audit concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Pyramid game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kPyStock) {
         if (applyPyramidStock(s, ev)) return true;
-        return rejectMove(ev, m, "Notice: Stock passes exhausted.");
+        return rejectMove(ev, m, "No stock draws remaining.");
     }
     if (m.kind == Move::Kind::ClickPile || m.kind == Move::Kind::SelectCard) {
         if (applyPyramidClick(s, m.srcPile, ev)) return true;
-        return rejectMove(ev, m, "Notice: Cards must be exposed and sum to 13.");
+        return rejectMove(ev, m, "Cards must be exposed and sum to 13.");
     }
     if (m.kind == Move::Kind::Transfer && applyPyramidTransfer(s, m, ev)) return true;
-    return rejectMove(ev, m, "Notice: Invalid Pyramid pair or King filing.");
+    return rejectMove(ev, m, "Invalid Pyramid pair or King removal.");
 }
 
 std::vector<Move> legalPyramidSelected(const GameState& s, int sel) {
@@ -1357,7 +1359,7 @@ constexpr int kGfStock = 7;
 constexpr int kGfWaste = 8;
 
 void dealGolf(GameState& s, GameId id, std::uint32_t seed) {
-    resetPatienceState(s, id, seed, "Deviation Ledger",
+    resetPatienceState(s, id, seed, "Playing",
                        "Golf initialized. Move bottom column cards +/-1 rank (K<->A wrap) onto Waste.");
     auto deck = makeStandardDeck(false, 0);
     s.rng.shuffle(deck);
@@ -1390,9 +1392,9 @@ bool hasGolfMove(const GameState& s) noexcept {
 
 void updateGolfOutcome(GameState& s, std::vector<GameEvent>& ev) {
     if (totalCardsInRange(s, 0, kGfCols - 1) == 0u) {
-        markVictory(s, kGfWaste, "All 35 Golf column entries cleared.", ev);
+        markVictory(s, kGfWaste, "All 35 Golf column cards cleared!", ev);
     } else if (!hasGolfMove(s)) {
-        markDefeat(s, "Golf stock depleted with remaining column items.", ev);
+        markDefeat(s, "Stock empty with column cards remaining.", ev);
     }
 }
 
@@ -1407,9 +1409,9 @@ int extractGolfCol(const GameState& s, const Move& m) noexcept {
 }
 
 bool applyGolf(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Golf ledger concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Golf game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kGfStock) {
-        if (s.piles[kGfStock].cards.empty()) return rejectMove(ev, m, "Notice: Stock is empty.");
+        if (s.piles[kGfStock].cards.empty()) return rejectMove(ev, m, "Stock is empty.");
         drawStockToWaste(s, kGfStock, kGfWaste, 1, ev);
         s.extra[0] = 0;
         ++s.moves;
@@ -1418,12 +1420,12 @@ bool applyGolf(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
         return true;
     }
     const int col = extractGolfCol(s, m);
-    if (col < 0) return rejectMove(ev, m, "Notice: Select the bottom card of a non-empty column.");
+    if (col < 0) return rejectMove(ev, m, "Select the bottom card of a non-empty column.");
     auto& src = s.piles[static_cast<std::size_t>(col)].cards;
     const Card c = src.back();
     const Card w = s.piles[kGfWaste].cards.back();
     if (!isAdjacentWrapRank(c.rankValue(), w.rankValue())) {
-        return rejectMove(ev, m, "Notice: Card must be +/-1 rank from Waste top.");
+        return rejectMove(ev, m, "Card must be +/-1 rank from Waste top.");
     }
     transferSlice(s, col, src.size() - 1u, kGfWaste, ev);
     ++s.extra[0];
@@ -1480,8 +1482,8 @@ constexpr int kFtTabStart = 10;
 constexpr int kFtTabEnd = 19;
 
 void dealFortyThieves(GameState& s, GameId id, std::uint32_t seed) {
-    resetPatienceState(s, id, seed, "Double-Deck Clerical Transfer",
-                       "Forty Thieves initialized (104 items). Move single top cards descending in suit; any card on empty column.");
+    resetPatienceState(s, id, seed, "Playing",
+                       "Forty Thieves dealt (104 cards). Move single top cards descending in suit; any card on empty column.");
     auto deck = makeStandardDeck(false, 0);
     auto deck2 = makeStandardDeck(false, 1);
     deck.insert(deck.end(), deck2.begin(), deck2.end());
@@ -1522,16 +1524,16 @@ bool isValidFortyThievesMove(const GameState& s, const Move& m) noexcept {
 }
 
 bool applyFortyThieves(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Forty Thieves already concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Forty Thieves is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kFtStock) {
-        if (s.piles[kFtStock].cards.empty()) return rejectMove(ev, m, "Notice: Forty Thieves allows a single stock pass.");
+        if (s.piles[kFtStock].cards.empty()) return rejectMove(ev, m, "Forty Thieves allows a single stock pass.");
         drawStockToWaste(s, kFtStock, kFtWaste, 1, ev);
         ++s.moves;
         s.statusNote = "Drew next card from double-deck stock.";
         return true;
     }
     if (!isValidFortyThievesMove(s, m)) {
-        return rejectMove(ev, m, "Notice: Move single top cards descending in suit (or any card to empty column).");
+        return rejectMove(ev, m, "Move single top cards descending in suit (or any card to empty column).");
     }
     const Card c = s.piles[static_cast<std::size_t>(m.srcPile)].cards.back();
     transferSlice(s, m.srcPile, static_cast<std::size_t>(m.cardIndex), m.dstPile, ev);
@@ -1540,12 +1542,12 @@ bool applyFortyThieves(GameState& s, const Move& m, std::vector<GameEvent>& ev) 
         s.score += 10;
         ev.push_back({GameEventKind::FoundationDeposit, c.uid(), m.srcPile, m.dstPile,
                       s.piles[static_cast<std::size_t>(m.dstPile)].normX, 10, ""});
-        s.statusNote = "Filed " + c.shortName() + " onto foundation.";
+        s.statusNote = "Moved " + c.shortName() + " to foundation.";
     } else {
         s.statusNote = "Transferred " + c.shortName() + " to tableau.";
     }
     if (totalCardsInRange(s, kFtFoundStart, kFtFoundEnd) == 104u) {
-        markVictory(s, m.dstPile, "All 104 Forty Thieves items archived.", ev);
+        markVictory(s, m.dstPile, "All 104 Forty Thieves cards moved to foundations!", ev);
     }
     return true;
 }
@@ -1624,7 +1626,7 @@ constexpr int kCfTabStart = 7;
 constexpr int kCfTabEnd = 10;
 
 void dealCanfield(GameState& s, GameId id, std::uint32_t seed) {
-    resetPatienceState(s, id, seed, "Reserve Audit", "");
+    resetPatienceState(s, id, seed, "Reserve", "");
     auto deck = makeStandardDeck(false, 0);
     s.rng.shuffle(deck);
     s.piles.reserve(11);
@@ -1711,23 +1713,23 @@ bool applyCanfieldStock(GameState& s, std::vector<GameEvent>& ev) {
     if (!s.piles[kCfStock].cards.empty()) {
         drawStockToWaste(s, kCfStock, kCfWaste, 3, ev);
         ++s.moves;
-        s.statusNote = "Drew up to 3 items from Canfield stock.";
+        s.statusNote = "Drew up to 3 cards from Canfield stock.";
         return true;
     }
     if (s.piles[kCfWaste].cards.empty()) return false;
     recycleWasteToStock(s, kCfStock, kCfWaste, ev);
     ++s.moves;
-    s.statusNote = "Recycled Canfield waste tray to stock.";
+    s.statusNote = "Recycled Canfield waste pile to stock.";
     return true;
 }
 
 bool applyCanfield(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Canfield audit concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Canfield game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kCfStock) {
         if (applyCanfieldStock(s, ev)) return true;
-        return rejectMove(ev, m, "Notice: Stock and waste are empty.");
+        return rejectMove(ev, m, "Stock and waste are empty.");
     }
-    if (!isValidCanfieldMove(s, m)) return rejectMove(ev, m, "Notice: Placement violates Canfield wrapping rules.");
+    if (!isValidCanfieldMove(s, m)) return rejectMove(ev, m, "Illegal Canfield move.");
     const Card lead = s.piles[static_cast<std::size_t>(m.srcPile)].cards[static_cast<std::size_t>(m.cardIndex)];
     transferSlice(s, m.srcPile, static_cast<std::size_t>(m.cardIndex), m.dstPile, ev);
     if (m.srcPile == kCfReserve) flipTopIfFaceDown(s, kCfReserve, ev, 0);
@@ -1737,12 +1739,12 @@ bool applyCanfield(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
         s.score += 10;
         ev.push_back({GameEventKind::FoundationDeposit, lead.uid(), m.srcPile, m.dstPile,
                       s.piles[static_cast<std::size_t>(m.dstPile)].normX, 10, ""});
-        s.statusNote = "Filed " + lead.shortName() + " onto Canfield foundation.";
+        s.statusNote = "Moved " + lead.shortName() + " to Canfield foundation.";
     } else {
         s.statusNote = "Moved " + lead.shortName() + " in Canfield tableau.";
     }
     if (totalCardsInRange(s, kCfFoundStart, kCfFoundEnd) == 52u) {
-        markVictory(s, m.dstPile, "All 52 Canfield entries reconciled from reserve and stock.", ev);
+        markVictory(s, m.dstPile, "All 52 Canfield cards moved to foundations!", ev);
     }
     return true;
 }
@@ -1914,7 +1916,7 @@ void updateAcesUpOutcome(GameState& s, std::vector<GameEvent>& ev) {
     if (isAcesUpWon(s)) {
         markVictory(s, kAuDiscard, "Only the 4 Aces remain. Aces Up elimination complete.", ev);
     } else if (!hasAcesUpProgress(s)) {
-        markDefeat(s, "Stock exhausted with non-Ace items remaining.", ev);
+        markDefeat(s, "Stock empty with non-Ace cards remaining.", ev);
     }
 }
 
@@ -1974,23 +1976,23 @@ bool applyAcesUpTransferDiscard(GameState& s, const Move& m, std::vector<GameEve
 bool applyAcesUpTransfer(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
     if (m.dstPile == kAuDiscard) {
         return applyAcesUpTransferDiscard(s, m, ev) ? true
-                                                    : rejectMove(ev, m, "Notice: Only beaten top cards may be discarded.");
+                                                    : rejectMove(ev, m, "Only beaten top cards may be discarded.");
     }
-    return applyAcesUpToEmpty(s, m, ev) ? true : rejectMove(ev, m, "Notice: Invalid Aces Up maneuver.");
+    return applyAcesUpToEmpty(s, m, ev) ? true : rejectMove(ev, m, "Invalid Aces Up move.");
 }
 
 bool applyAcesUp(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Aces Up procedure concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Aces Up game is already complete.");
     if (m.kind == Move::Kind::ClickPile && m.srcPile == kAuStock) {
-        return applyAcesUpStock(s, ev) ? true : rejectMove(ev, m, "Notice: Stock is exhausted.");
+        return applyAcesUpStock(s, ev) ? true : rejectMove(ev, m, "Stock is empty.");
     }
     if (m.kind == Move::Kind::ClickPile || m.kind == Move::Kind::SelectCard) {
         return applyAcesUpDiscard(s, m.srcPile, ev)
                    ? true
-                   : rejectMove(ev, m, "Notice: Top card is not outranked by a higher same-suit top card.");
+                   : rejectMove(ev, m, "Top card is not outranked by a higher same-suit top card.");
     }
     if (m.kind == Move::Kind::Transfer) return applyAcesUpTransfer(s, m, ev);
-    return rejectMove(ev, m, "Notice: Invalid Aces Up maneuver.");
+    return rejectMove(ev, m, "Invalid Aces Up move.");
 }
 
 std::vector<Move> legalAcesUp(const GameState& s) {
@@ -2054,7 +2056,7 @@ void dealClockPatience(GameState& s, GameId id, std::uint32_t seed) {
     static constexpr std::array<const char*, 13> kLabels{
         "1 (A)", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11 (J)", "12 (Q)", "Center (K)"};
     static constexpr float kPi = 3.14159265f;
-    resetPatienceState(s, id, seed, "Twelve-Hour Shift",
+    resetPatienceState(s, id, seed, "Clock Face",
                        "Clock Patience initialized. Click active pile or Step Next Card to file each card under its hour.");
     auto deck = makeStandardDeck(false, 0);
     s.rng.shuffle(deck);
@@ -2108,14 +2110,14 @@ bool stepClockOnce(GameState& s, std::vector<GameEvent>& ev) {
         s.extra[0] = dstIdx;
         const Card next = dst.cards.back();
         ev.push_back({GameEventKind::CardFlipped, next.uid(), dstIdx, dstIdx, dst.normX, 0, ""});
-        s.statusNote = "Filed " + c.shortName() + " under " + dst.label + "; revealed " + next.shortName() + ".";
+        s.statusNote = "Placed " + c.shortName() + " under " + dst.label + "; flipped " + next.shortName() + ".";
     } else {
         const int revealed = countClockFaceUp(s);
         if (revealed == 52) {
-            markVictory(s, kCkCenter, "All 52 shift cards filed before the fourth King.", ev);
+            markVictory(s, kCkCenter, "All 52 cards placed before the fourth King!", ev);
         } else {
-            markDefeat(s, "Fourth King archived with " + std::to_string(52 - revealed) +
-                              " unfiled shift cards remaining.",
+            markDefeat(s, "Fourth King turned up with " + std::to_string(52 - revealed) +
+                              " face-down cards remaining.",
                        ev);
         }
     }
@@ -2137,7 +2139,7 @@ bool isClockStepMove(const GameState& s, const Move& m) noexcept {
 }
 
 bool applyClockPatience(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
-    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Notice: Clock shift already concluded.");
+    if (s.outcome != GameOutcome::InProgress) return rejectMove(ev, m, "Clock Patience is already complete.");
     if (m.kind == Move::Kind::Action && m.actionCode == kCkActAuto) {
         int guard = 0;
         while (s.outcome == GameOutcome::InProgress && guard++ < 60) {
@@ -2146,7 +2148,7 @@ bool applyClockPatience(GameState& s, const Move& m, std::vector<GameEvent>& ev)
         return true;
     }
     if (isClockStepMove(s, m)) return stepClockOnce(s, ev);
-    return rejectMove(ev, m, "Notice: Click the active clock pile or press Step Next Card.");
+    return rejectMove(ev, m, "Click the active clock pile or press Step Next Card.");
 }
 
 std::vector<Move> legalClockPatience(const GameState& s) {

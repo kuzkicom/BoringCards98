@@ -3,6 +3,8 @@
 
 #include "bc98/game.h"
 
+#include <utility>
+
 namespace bc98 {
 
 struct FamilyHandler {
@@ -20,6 +22,15 @@ const FamilyHandler& patienceSpatialHandler() noexcept;
 
 // Implemented in src/engine/casino.cpp (GameId 16..19).
 const FamilyHandler& casinoHandler() noexcept;
+
+// Shared by the payout calculation and the table's printed schedule.
+using PokerAward = std::pair<int, const char*>;
+inline constexpr std::array<PokerAward, 9> pokerAwards{{
+    {250, "Royal Flush"}, {50, "Straight Flush"}, {25, "Four of a Kind"},
+    {9, "Full House"}, {6, "Flush"}, {4, "Straight"},
+    {3, "Three of a Kind"}, {2, "Two Pair"}, {1, "Jacks or Better"}
+}};
+std::string visibleHandValue(GameId id, const Pile& hand);
 
 // Implemented in src/engine/tricks.cpp (GameId 20..23).
 const FamilyHandler& trickHandler() noexcept;

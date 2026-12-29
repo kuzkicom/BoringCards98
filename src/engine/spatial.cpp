@@ -50,7 +50,7 @@ bool noAutoComplete(const GameState&) { return false; }
 bool noAutoStep(GameState&, std::vector<GameEvent>&) { return false; }
 
 // -----------------------------------------------------------------------------
-// GameId 14: Concentration (Memory — 6x4 Spatial Pair Verification Grid)
+// GameId 14: Concentration (Memory — 6x4 Pair Matching Grid)
 // -----------------------------------------------------------------------------
 
 std::vector<Card> buildConcentrationDeck(Rng& rng) {
@@ -81,8 +81,8 @@ void refreshConcentrationActions(GameState& s) {
 }
 
 void dealConcentration(GameState& s, GameId id, std::uint32_t seed) {
-    resetSpatialState(s, id, seed, "Grid Audit",
-                      "24-cell verification grid prepared. Flip two face-down cells to verify matching rank-and-color pairs.");
+    resetSpatialState(s, id, seed, "Card Grid",
+                      "24-card grid ready. Flip two face-down cards to find matching rank-and-color pairs.");
     s.extra[0] = -1;
     s.extra[1] = -1;
     s.extra[2] = 0;
@@ -98,7 +98,7 @@ void dealConcentration(GameState& s, GameId id, std::uint32_t seed) {
         cell.cards.push_back(deck[static_cast<std::size_t>(i)]);
         s.piles.push_back(std::move(cell));
     }
-    s.piles.push_back(makePile(PileRole::Foundation, PileFan::Stacked, 0.90f, 0.50f, "Verified Pairs"));
+    s.piles.push_back(makePile(PileRole::Foundation, PileFan::Stacked, 0.90f, 0.50f, "Matched Pairs"));
     refreshConcentrationActions(s);
 }
 
@@ -143,13 +143,13 @@ void depositMatchedPair(GameState& s, int p0, int p1, std::vector<GameEvent>& ev
     const std::size_t pairs = dst.cards.size() / 2u;
     if (allConcentrationMatched(s)) {
         s.outcome = GameOutcome::Won;
-        s.phaseLabel = "Grid Reconciled";
-        s.statusNote = "All 12 rank-and-color pairs verified with " +
-                       std::to_string(s.extra[2]) + " discrepancy notices.";
+        s.phaseLabel = "Grid Cleared";
+        s.statusNote = "All 12 rank-and-color pairs matched with " +
+                       std::to_string(s.extra[2]) + " mismatches.";
         ev.push_back({GameEventKind::StampApproved, 255, -1, kConcFoundPile, dst.normX, s.score, s.statusNote});
         ev.push_back({GameEventKind::Victory, 255, -1, kConcFoundPile, dst.normX, s.score, s.statusNote});
     } else {
-        s.statusNote = "Pair verified (" + std::to_string(pairs) + "/12 pairs filed).";
+        s.statusNote = "Pair matched (" + std::to_string(pairs) + "/12 pairs).";
     }
 }
 
@@ -159,8 +159,8 @@ void recordMismatch(GameState& s, int p0, int p1, std::vector<GameEvent>& ev) {
     s.extra[1] = p1;
     ++s.extra[2];
     s.selected[c1.uid()] = 1;
-    s.statusNote = "Discrepancy noted (" + c0.shortName() + " vs " + c1.shortName() +
-                   "). Click another cell or press Flip Mismatch Down.";
+    s.statusNote = "No match (" + c0.shortName() + " vs " + c1.shortName() +
+                   "). Click another card or press Flip Mismatch Down.";
     ev.push_back({GameEventKind::PhaseChanged, c1.uid(), p0, p1,
                   s.piles[static_cast<std::size_t>(p1)].normX, 0, s.statusNote});
 }
@@ -199,7 +199,7 @@ bool prepareConcentrationClick(GameState& s, int p, std::vector<GameEvent>& ev, 
         const bool sameOpen = (p == s.extra[0] || p == s.extra[1]);
         clearDisplayedMismatch(s, ev);
         if (sameOpen) {
-            s.statusNote = "Mismatched cells returned face-down. Proceed with next inspection.";
+            s.statusNote = "Mismatched cards turned face-down. Continue matching.";
             ++s.moves;
             refreshConcentrationActions(s);
             done = true;
@@ -225,21 +225,21 @@ bool applyConcentrationCellClick(GameState& s, int p, std::vector<GameEvent>& ev
 
 bool applyConcentration(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
     if (s.outcome != GameOutcome::InProgress) {
-        return rejectMove(ev, m, "Notice: Procedure has already concluded.");
+        return rejectMove(ev, m, "Game has already ended.");
     }
     if (m.kind == Move::Kind::Action && m.actionCode == kConcActFlipDown) {
-        if (s.extra[1] < 0) return rejectMove(ev, m, "Notice: No displayed mismatch to return.");
+        if (s.extra[1] < 0) return rejectMove(ev, m, "No mismatched cards to turn down.");
         clearDisplayedMismatch(s, ev);
         ++s.moves;
-        s.statusNote = "Mismatched cells returned face-down.";
+        s.statusNote = "Mismatched cards turned face-down.";
         refreshConcentrationActions(s);
         return true;
     }
     if (m.kind == Move::Kind::ClickPile || m.kind == Move::Kind::SelectCard) {
         if (applyConcentrationCellClick(s, m.srcPile, ev)) return true;
-        return rejectMove(ev, m, "Notice: Select an occupied face-down grid cell.");
+        return rejectMove(ev, m, "Select an occupied face-down card slot.");
     }
-    return rejectMove(ev, m, "Notice: Unsupported action for grid verification.");
+    return rejectMove(ev, m, "Unsupported action for Concentration.");
 }
 
 std::vector<Move> legalConcentration(const GameState& s) {
@@ -285,7 +285,7 @@ std::optional<Move> hintConcentration(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 15: 52-Card Pickup (Unstructured Floor Recovery)
+// GameId 15: 52-Card Pickup (Scattered Table Recovery)
 // -----------------------------------------------------------------------------
 
 float nextUnitFloat(Rng& rng) noexcept {
@@ -293,8 +293,8 @@ float nextUnitFloat(Rng& rng) noexcept {
 }
 
 void dealFiftyTwoPickup(GameState& s, GameId id, std::uint32_t seed) {
-    resetSpatialState(s, id, seed, "Floor Recovery",
-                      "52 cards dispersed on the table. Click or drag any card onto the Recovered Stack.");
+    resetSpatialState(s, id, seed, "Card Pickup",
+                      "52 cards scattered on the table. Click or drag any card onto the Collected Stack.");
     auto deck = makeStandardDeck(true, 0);
     s.rng.shuffle(deck);
     for (Card c : deck) {
@@ -303,10 +303,10 @@ void dealFiftyTwoPickup(GameState& s, GameId id, std::uint32_t seed) {
         s.scatterY[u] = 0.14f + nextUnitFloat(s.rng) * 0.70f;
         s.scatterRot[u] = -2.8f + nextUnitFloat(s.rng) * 5.6f;
     }
-    Pile floorPile = makePile(PileRole::ScatterFloor, PileFan::Scattered, 0.45f, 0.50f, "Unstructured Floor");
+    Pile floorPile = makePile(PileRole::ScatterFloor, PileFan::Scattered, 0.45f, 0.50f, "Table");
     floorPile.cards = std::move(deck);
     s.piles.push_back(std::move(floorPile));
-    s.piles.push_back(makePile(PileRole::Foundation, PileFan::Stacked, 0.90f, 0.18f, "Recovered Stack"));
+    s.piles.push_back(makePile(PileRole::Foundation, PileFan::Stacked, 0.90f, 0.18f, "Collected Stack"));
 }
 
 int resolvePickupCardIndex(const GameState& s, const Move& m) noexcept {
@@ -324,10 +324,10 @@ int resolvePickupCardIndex(const GameState& s, const Move& m) noexcept {
 
 bool applyFiftyTwoPickup(GameState& s, const Move& m, std::vector<GameEvent>& ev) {
     if (s.outcome != GameOutcome::InProgress) {
-        return rejectMove(ev, m, "Notice: Floor recovery is already complete.");
+        return rejectMove(ev, m, "All cards have already been picked up.");
     }
     const int idx = resolvePickupCardIndex(s, m);
-    if (idx < 0) return rejectMove(ev, m, "Notice: Click an unrecovered card on the floor.");
+    if (idx < 0) return rejectMove(ev, m, "Click a remaining card on the table.");
     auto& floorPile = s.piles[kPickupFloorPile];
     auto& foundPile = s.piles[kPickupFoundPile];
     const Card c = floorPile.cards[static_cast<std::size_t>(idx)];
@@ -340,12 +340,12 @@ bool applyFiftyTwoPickup(GameState& s, const Move& m, std::vector<GameEvent>& ev
     ev.push_back({GameEventKind::FoundationDeposit, c.uid(), kPickupFloorPile, kPickupFoundPile, foundPile.normX, 10, ""});
     if (floorPile.cards.empty()) {
         s.outcome = GameOutcome::Won;
-        s.phaseLabel = "Floor Reconciled";
-        s.statusNote = "Recovered 52/52 cards from the table. All cards returned to the stack.";
+        s.phaseLabel = "Table Cleared";
+        s.statusNote = "Recovered 52/52 cards from the table. Stack complete.";
         ev.push_back({GameEventKind::StampApproved, c.uid(), kPickupFloorPile, kPickupFoundPile, foundPile.normX, s.score, s.statusNote});
         ev.push_back({GameEventKind::Victory, c.uid(), kPickupFloorPile, kPickupFoundPile, foundPile.normX, s.score, s.statusNote});
     } else {
-        s.statusNote = "Recovered " + std::to_string(recovered) + "/52 items from floor.";
+        s.statusNote = "Recovered " + std::to_string(recovered) + "/52 cards from the table.";
     }
     return true;
 }

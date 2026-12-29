@@ -283,7 +283,7 @@ bool noAutoComplete(const GameState&) { return false; }
 bool noAutoStep(GameState&, std::vector<GameEvent>&) { return false; }
 
 // -----------------------------------------------------------------------------
-// GameId 24: Gin Rummy (2-player vs Gary in Accounting)
+// GameId 24: Gin Rummy (2-player vs Opponent)
 // -----------------------------------------------------------------------------
 
 constexpr int kGinPhaseDraw = 0;
@@ -360,7 +360,7 @@ void startGinRound(GameState& s, std::vector<Card> deck) {
     const int dw = detail::ginRummyMinDeadwood(s.piles[0].cards);
     s.statusNote = "Round " + std::to_string(s.roundNumber) + ": Your deadwood is " +
                    std::to_string(dw) + ". " +
-                   (s.activeSeat == 0 ? "Draw from Stock or Discard." : "Gary (Accounting) to draw.");
+                   (s.activeSeat == 0 ? "Draw from Stock or Discard." : "Opponent to draw.");
     refreshGinActions(s);
 }
 
@@ -371,8 +371,8 @@ void dealGinRummy(GameState& s, GameId id, std::uint32_t seed) {
     s.roundNumber = 1;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.82f, 0.055f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.15f, 0.036f, 0.0f, {}, "Gary (Accounting)", 1},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.82f, 0.055f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.15f, 0.036f, 0.0f, {}, "Opponent", 1},
         {PileRole::Stock, PileFan::Stacked, 0.40f, 0.48f, 0.0f, 0.0f, {}, "Stock", -1},
         {PileRole::Discard, PileFan::Stacked, 0.60f, 0.48f, 0.0f, 0.0f, {}, "Discard", -1},
     };
@@ -397,14 +397,14 @@ void finishGinRound(GameState& s, const std::string& summary, std::vector<GameEv
     if (us >= 100 || gary >= 100 || s.roundNumber >= 6) {
         const GameOutcome out = (us > gary) ? GameOutcome::Won : (us < gary ? GameOutcome::Lost : GameOutcome::Draw);
         const std::string msg = summary + " Final: You " + std::to_string(us) +
-                                " vs Gary " + std::to_string(gary) + ".";
+                                " vs Opponent " + std::to_string(gary) + ".";
         emitFinalOutcome(s, out, "Match Concluded", msg, ev);
         return;
     }
     s.internalPhase = kGinPhaseRoundOver;
     s.aiTurnPending = false;
     s.phaseLabel = "Hand Tabulated";
-    s.statusNote = summary + " Score: You " + std::to_string(us) + " vs Gary " + std::to_string(gary) + ".";
+    s.statusNote = summary + " Score: You " + std::to_string(us) + " vs Opponent " + std::to_string(gary) + ".";
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, us, s.statusNote});
     refreshGinActions(s);
 }
@@ -420,8 +420,8 @@ void resolveGinKnock(GameState& s, int knockerSeat, int discardIdx, std::vector<
     const int defSeat = 1 - knockerSeat;
     const int kDw = detail::ginRummyMinDeadwood(s.piles[static_cast<std::size_t>(knockerSeat)].cards);
     const int dDw = detail::ginRummyMinDeadwood(s.piles[static_cast<std::size_t>(defSeat)].cards);
-    const std::string kName = (knockerSeat == 0) ? "Operator" : "Gary";
-    const std::string dName = (defSeat == 0) ? "Operator" : "Gary";
+    const std::string kName = (knockerSeat == 0) ? "You" : "Opponent";
+    const std::string dName = (defSeat == 0) ? "You" : "Opponent";
 
     std::string note;
     if (kDw == 0) {
@@ -461,7 +461,7 @@ void discardGinNormal(GameState& s, int seat, int idx, std::vector<GameEvent>& e
     s.aiTurnPending = (s.activeSeat == 1);
     s.phaseLabel = "Draw Phase";
     const int dw = detail::ginRummyMinDeadwood(s.piles[0].cards);
-    s.statusNote = (seat == 0 ? "Discarded " : "Gary discarded ") + c.shortName() +
+    s.statusNote = (seat == 0 ? "Discarded " : "Opponent discarded ") + c.shortName() +
                    ". Your deadwood: " + std::to_string(dw) + ".";
     refreshGinActions(s);
 }
@@ -557,8 +557,8 @@ bool stepGinAi(GameState& s, std::vector<GameEvent>& ev) {
         const Card drawn = moveTopCard(s, src, 1, false, ev);
         s.extra[0] = (src == 3) ? static_cast<int>(drawn.uid()) : -1;
         s.internalPhase = kGinPhaseDiscard;
-        s.statusNote = (src == 3) ? "Gary (Accounting) requisitioned the Discard card."
-                                  : "Gary (Accounting) drew from Stock.";
+        s.statusNote = (src == 3) ? "Opponent took the Discard card."
+                                  : "Opponent drew from Stock.";
         return true;
     }
     const auto best = findBestGinDiscard(hand, s.extra[0]);
@@ -672,10 +672,10 @@ void dealCrazyEights(GameState& s, GameId id, std::uint32_t seed) {
     s.roundNumber = 1;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.052f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.024f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.028f, 0.0f, {}, "Brenda (Compliance)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.024f, {}, "Carl (Facilities)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.052f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.024f, {}, "West", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.028f, 0.0f, {}, "North", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.024f, {}, "East", 3},
         {PileRole::Stock, PileFan::Stacked, 0.41f, 0.48f, 0.0f, 0.0f, {}, "Stock", -1},
         {PileRole::Discard, PileFan::Stacked, 0.59f, 0.48f, 0.0f, 0.0f, {}, "Discard", -1},
     };
@@ -739,7 +739,7 @@ void finishCrazyEightsWin(GameState& s, int winnerSeat, std::vector<GameEvent>& 
     s.score = s.seatScores[0];
     const GameOutcome out = (winnerSeat == 0) ? GameOutcome::Won : GameOutcome::Lost;
     const std::string msg = s.seatNames[static_cast<std::size_t>(winnerSeat)] +
-                            " emptied hand (" + std::to_string(pts) + " compliance pts).";
+                            " emptied hand (" + std::to_string(pts) + " pts).";
     emitFinalOutcome(s, out, "Hand Depleted", msg, ev);
 }
 
@@ -753,7 +753,7 @@ void finishCrazyEightsStalemate(GameState& s, std::vector<GameEvent>& ev) {
     }
     s.score = std::max(0, 100 - pen[0]);
     const GameOutcome out = (pen[0] == best) ? (ties == 1 ? GameOutcome::Won : GameOutcome::Draw) : GameOutcome::Lost;
-    emitFinalOutcome(s, out, "Stalemate Audit", "All colleagues passed; lowest penalty hand prevails.", ev);
+    emitFinalOutcome(s, out, "All Passed", "All players passed; lowest hand wins.", ev);
 }
 
 void advanceCrazyTurn(GameState& s) {
@@ -803,7 +803,7 @@ void playCrazyCard(GameState& s, int seat, int idx, std::vector<GameEvent>& ev) 
         if (seat == 0) {
             s.internalPhase = kCePhasePickSuit;
             s.phaseLabel = "Nominate Active Suit";
-            s.statusNote = "Wildcard Exception 8 filed. Nominate the active suit.";
+            s.statusNote = "Wild 8 played. Choose the next active suit.";
             refreshCrazyEightsActions(s);
             return;
         }
@@ -812,7 +812,7 @@ void playCrazyCard(GameState& s, int seat, int idx, std::vector<GameEvent>& ev) 
                        " and nominated " + suitLabel(s.trumpSuit) + ".";
     } else {
         s.trumpSuit = c.suit();
-        s.statusNote = s.seatNames[static_cast<std::size_t>(seat)] + " filed " + c.shortName() + ".";
+        s.statusNote = s.seatNames[static_cast<std::size_t>(seat)] + " played " + c.shortName() + ".";
     }
     advanceCrazyTurn(s);
 }
@@ -830,7 +830,7 @@ bool applyCrazyPickSuitMove(GameState& s, const Move& move) {
     ++s.moves;
     s.trumpSuit = static_cast<Suit>(move.actionCode - kCeActSuitBase);
     s.internalPhase = kCePhasePlay;
-    s.statusNote = std::string("Operator nominated ") + suitLabel(s.trumpSuit) + ".";
+    s.statusNote = std::string("You chose ") + suitLabel(s.trumpSuit) + ".";
     advanceCrazyTurn(s);
     return true;
 }
@@ -848,7 +848,7 @@ bool applyCrazyPassMove(GameState& s, std::vector<GameEvent>& ev) {
         finishCrazyEightsStalemate(s, ev);
         return true;
     }
-    s.statusNote = "Operator passed turn.";
+    s.statusNote = "You passed turn.";
     advanceCrazyTurn(s);
     return true;
 }
@@ -857,7 +857,7 @@ bool applyCrazyStuckMove(GameState& s, const Move& move, std::vector<GameEvent>&
     if (isCrazyDrawRequest(move)) {
         if (s.extra[0] >= 3 || !drawCrazyCard(s, 0, ev)) return false;
         ++s.moves;
-        s.statusNote = "Operator drew a replacement card from Stock.";
+        s.statusNote = "You drew a card from Stock.";
         refreshCrazyEightsActions(s);
         return true;
     }
@@ -1002,9 +1002,9 @@ int fileGoFishBooks(GameState& s, int seat, std::vector<GameEvent>& ev) {
         s.extra[1] += 1;
         ++filed;
         ev.push_back({GameEventKind::FoundationDeposit, 255, seat, 5, s.piles[5].normX, r,
-                      s.seatNames[static_cast<std::size_t>(seat)] + " filed book of " + rankShort(r) + "s."});
+                      s.seatNames[static_cast<std::size_t>(seat)] + " completed book of " + rankShort(r) + "s."});
     }
-    s.piles[5].label = "Filed Books (" + std::to_string(s.extra[1]) + "/13)";
+    s.piles[5].label = "Books (" + std::to_string(s.extra[1]) + "/13)";
     s.score = s.seatScores[0];
     return filed;
 }
@@ -1026,9 +1026,9 @@ bool checkGoFishEnd(GameState& s, std::vector<GameEvent>& ev) {
     }
     const GameOutcome out =
         (s.seatScores[0] == best) ? (ties == 1 ? GameOutcome::Won : GameOutcome::Draw) : GameOutcome::Lost;
-    const std::string msg = "All 13 books filed! Your books: " + std::to_string(s.seatScores[0]) +
+    const std::string msg = "All 13 books completed! Your books: " + std::to_string(s.seatScores[0]) +
                             " (leader: " + std::to_string(best) + ").";
-    emitFinalOutcome(s, out, "Inventory Complete", msg, ev);
+    emitFinalOutcome(s, out, "All Books Complete", msg, ev);
     return true;
 }
 
@@ -1084,12 +1084,12 @@ void dealGoFish(GameState& s, GameId id, std::uint32_t seed) {
     s.roundNumber = 1;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.052f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.024f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.028f, 0.0f, {}, "Brenda (Compliance)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.024f, {}, "Carl (Facilities)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.052f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.024f, {}, "West", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.028f, 0.0f, {}, "North", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.024f, {}, "East", 3},
         {PileRole::Stock, PileFan::Stacked, 0.42f, 0.48f, 0.0f, 0.0f, {}, "Fish Pond", -1},
-        {PileRole::Foundation, PileFan::Stacked, 0.60f, 0.48f, 0.0f, 0.0f, {}, "Filed Books (0/13)", -1},
+        {PileRole::Foundation, PileFan::Stacked, 0.60f, 0.48f, 0.0f, 0.0f, {}, "Books (0/13)", -1},
     };
     auto deck = makeStandardDeck(false, 0);
     s.rng.shuffle(deck);
@@ -1109,8 +1109,8 @@ void dealGoFish(GameState& s, GameId id, std::uint32_t seed) {
     s.extra[0] = 1;
     ensureGoFishTarget(s);
     s.activeSeat = 0;
-    s.phaseLabel = "Requisition Phase";
-    s.statusNote = "Requisition a rank from a colleague to assemble 4-of-a-kind books.";
+    s.phaseLabel = "Ask for Rank";
+    s.statusNote = "Ask an opponent for a rank to form 4-of-a-kind books.";
     refreshGoFishActions(s);
 }
 
@@ -1182,7 +1182,7 @@ bool applyGoFishSpecialAction(GameState& s, int code, std::vector<GameEvent>& ev
         if (countNonEmptyColleagues(s) <= 1) return false;
         ++s.moves;
         cycleGoFishTarget(s);
-        s.statusNote = "Requisition target switched to " +
+        s.statusNote = "Target switched to " +
                        s.seatNames[static_cast<std::size_t>(s.extra[0])] + ".";
         refreshGoFishActions(s);
         return true;
@@ -1282,7 +1282,7 @@ std::optional<Move> hintGoFish(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 27: Cribbage (2-player vs Brenda in Compliance, 121-point pegboard)
+// GameId 27: Cribbage (2-player vs Opponent, 121-point pegboard)
 // -----------------------------------------------------------------------------
 
 constexpr int kCribPhaseDiscard = 0;
@@ -1331,10 +1331,10 @@ void awardCribbagePoints(GameState& s, bool toPlayer, int pts, const std::string
     ev.push_back({GameEventKind::PegMoved, 255, -1, -1, toPlayer ? 0.3f : 0.7f, pts, reason});
     if (s.cribbage.playerScore >= 121) {
         emitFinalOutcome(s, GameOutcome::Won, "121 Reached",
-                         "Operator reached 121 on the pegboard (" + reason + "). Game complete.", ev);
+                         "You reached 121 on the pegboard (" + reason + "). You win!", ev);
     } else if (s.cribbage.aiScore >= 121) {
-        emitFinalOutcome(s, GameOutcome::Lost, "Colleague Reached 121",
-                         "Brenda (Compliance) pegged 121 (" + reason + ").", ev);
+        emitFinalOutcome(s, GameOutcome::Lost, "Opponent Reached 121",
+                         "Opponent pegged 121 (" + reason + ").", ev);
     }
 }
 
@@ -1372,10 +1372,10 @@ void startCribbageRound(GameState& s, std::vector<Card> deck) {
     s.internalPhase = kCribPhaseDiscard;
     s.activeSeat = 0;
     s.aiTurnPending = false;
-    s.piles[2].label = (s.extra[0] == 1) ? "Your Crib" : "Brenda's Crib";
+    s.piles[2].label = (s.extra[0] == 1) ? "Your Crib" : "Opponent's Crib";
     s.phaseLabel = "Phase A: Crib Discard";
     s.statusNote = std::string("Round ") + std::to_string(s.roundNumber) +
-                   (s.extra[0] == 1 ? " (Your Crib)" : " (Brenda's Crib)") +
+                   (s.extra[0] == 1 ? " (Your Crib)" : " (Opponent's Crib)") +
                    ": Select 2 cards to discard to the Crib.";
     refreshCribbageActions(s);
 }
@@ -1388,8 +1388,8 @@ void dealCribbage(GameState& s, GameId id, std::uint32_t seed) {
     s.rng = Rng(seed ? seed : 1u);
     s.cribbage.visible = true;
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.44f, 0.83f, 0.062f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.44f, 0.14f, 0.042f, 0.0f, {}, "Brenda (Compliance)", 2},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.44f, 0.83f, 0.062f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.44f, 0.14f, 0.042f, 0.0f, {}, "Opponent", 2},
         {PileRole::Crib, PileFan::FanHorizontal, 0.84f, 0.72f, 0.028f, 0.0f, {}, "Crib", -1},
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.48f, 0.0f, 0.0f, {}, "Cut / Stock", -1},
         {PileRole::TrickCenter, PileFan::FanHorizontal, 0.44f, 0.48f, 0.050f, 0.0f, {}, "Pegging Sequence", -1},
@@ -1485,7 +1485,7 @@ void executeCribbageCribAndCut(GameState& s, std::vector<GameEvent>& ev) {
     s.activeSeat = (s.extra[0] == 1) ? 2 : 0; // non-dealer leads pegging
     s.aiTurnPending = (s.activeSeat == 2);
     s.phaseLabel = "Phase B: Pegging (0/31)";
-    s.statusNote = note + (s.activeSeat == 0 ? " Your lead." : " Brenda leads.");
+    s.statusNote = note + (s.activeSeat == 0 ? " Your lead." : " Opponent leads.");
     refreshCribbageActions(s);
 }
 
@@ -1526,8 +1526,8 @@ void restoreCribbageHandsAndShow(GameState& s, std::vector<GameEvent>& ev) {
     s.internalPhase = kCribPhaseShow;
     s.aiTurnPending = false;
     s.phaseLabel = "Phase C: Show Tabulated";
-    s.statusNote = "Show — You: +" + std::to_string(pPts) + ", Brenda: +" + std::to_string(aiPts) +
-                   ", Crib (" + (playerDealer ? "Yours" : "Brenda's") + "): +" + std::to_string(cribPts) +
+    s.statusNote = "Show — You: +" + std::to_string(pPts) + ", Opponent: +" + std::to_string(aiPts) +
+                   ", Crib (" + (playerDealer ? "Yours" : "Opponent's") + "): +" + std::to_string(cribPts) +
                    ". Total " + std::to_string(s.cribbage.playerScore) + "–" +
                    std::to_string(s.cribbage.aiScore) + ".";
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, s.cribbage.playerScore, s.statusNote});
@@ -1600,7 +1600,7 @@ void playCribbagePegCard(GameState& s, int seat, int idx, std::vector<GameEvent>
         s.piles[4].cards.data() + static_cast<std::size_t>(s.extra[2]),
         s.piles[4].cards.size() - static_cast<std::size_t>(s.extra[2]));
     const int pts = detail::scoreCribbagePegging(activeSeq, s.cribbage.runningCount);
-    s.statusNote = (seat == 0 ? "Operator" : "Brenda") + std::string(" pegged ") + c.shortName() +
+    s.statusNote = (seat == 0 ? "You" : "Opponent") + std::string(" pegged ") + c.shortName() +
                    " (count " + std::to_string(s.cribbage.runningCount) +
                    (pts > 0 ? ", +" + std::to_string(pts) + " pts)." : ").");
     awardCribbagePoints(s, seat == 0, pts, "Pegging +" + std::to_string(pts), ev);
@@ -1646,7 +1646,7 @@ bool applyCribbagePegMove(GameState& s, const Move& move, std::vector<GameEvent>
         if (move.kind != Move::Kind::Action || move.actionCode != kCribActSayGo) return false;
         ++s.moves;
         s.extra[4] |= 1;
-        s.statusNote = "Operator declared Go.";
+        s.statusNote = "You declared Go.";
         settlePeggingAfterAction(s, 0, ev);
         return true;
     }
@@ -1698,7 +1698,7 @@ bool stepCribbageAi(GameState& s, std::vector<GameEvent>& ev) {
     const auto legal = legalCribPegIndices(s, hand);
     if (legal.empty()) {
         s.extra[4] |= 2;
-        s.statusNote = "Brenda (Compliance) declared Go.";
+        s.statusNote = "Opponent declared Go.";
         settlePeggingAfterAction(s, 2, ev);
         return true;
     }

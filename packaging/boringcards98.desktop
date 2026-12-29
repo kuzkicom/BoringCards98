@@ -1,0 +1,24 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BoringCards 98
+GenericName=Card Games
+Comment=Resume a hand or deal one of 40 card games
+Icon=boringcards98
+Exec=boringcards98
+Terminal=false
+Categories=Game;CardGame;
+Keywords=Cards;Solitaire;Patience;Klondike;FreeCell;Hearts;
+Actions=Games;Unfinished;Statistics;
+
+[Desktop Action Games]
+Name=Select Game
+Exec=boringcards98 --panel games
+
+[Desktop Action Unfinished]
+Name=Unfinished Games
+Exec=boringcards98 --panel unfinished
+
+[Desktop Action Statistics]
+Name=Game Statistics
+Exec=boringcards98 --panel stats

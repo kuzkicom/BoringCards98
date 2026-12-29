@@ -385,7 +385,7 @@ std::vector<int> westSelectedIndices(const GameState& s, int pileIdx) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 34: Skat (3-player German classic: You, Gary, Brenda; 32 cards)
+// GameId 34: Skat (3-player German classic: You, West, East; 32 cards)
 // Contracts: 0=Diamonds, 1=Hearts, 2=Spades, 3=Clubs, 4=Grand, 5=Null, 10=Pass
 // Piles: 0=South, 1=Gary, 2=Brenda, 3..5=Trick 0..2, 6=Skat, 7=DeclarerWon, 8=DefendersWon
 // extra[0]=contract, extra[1]=declarer, extra[2]=leader, extra[3]=leadDomain(0..3 or 4=Trump),
@@ -447,10 +447,11 @@ void dealSkat(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
+    s.seatNames[2] = "East";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.050f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.10f, 0.45f, 0.0f, 0.024f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandEast, PileFan::FanVertical, 0.90f, 0.45f, 0.0f, 0.024f, {}, "Brenda (Compliance)", 2},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.050f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.10f, 0.45f, 0.0f, 0.024f, {}, "West", 1},
+        {PileRole::HandEast, PileFan::FanVertical, 0.90f, 0.45f, 0.0f, 0.024f, {}, "East", 2},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.60f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.38f, 0.45f, 0.0f, 0.0f, {}, "West", 1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.62f, 0.45f, 0.0f, 0.0f, {}, "East", 2},
@@ -634,7 +635,7 @@ bool applySkatContract(GameState& s, int code, std::vector<GameEvent>& ev) {
             s.piles[7].cards.push_back(b);
             ev.push_back({GameEventKind::CardMoved, b.uid(), 1, 7, s.piles[7].normX, 0, ""});
         }
-        s.statusNote = "You passed. Gary (Accounting) declares " +
+        s.statusNote = "You passed. West declares " +
                        std::string(skatContractName(s.extra[0])) + ". You lead Trick 1.";
         beginSkatPlay(s);
         return true;
@@ -775,7 +776,7 @@ std::optional<Move> hintSkat(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 35: Belote (4-player French partnership: You+Brenda vs Gary+Carl, 32 cards)
+// GameId 35: Belote (4-player French partnership: You+North vs West+East, 32 cards)
 // Piles: 0..3=Hands, 4..7=Trick 0..3, 8=South/North Won, 9=ProposedTrump,
 //        10=Talon, 11=West/East Won
 // extra[0]=takerTeam(0/1), extra[1]=passes, extra[2]=leader, extra[3]=leadSuit,
@@ -826,10 +827,10 @@ void dealBelote(GameState& s, GameId id, std::uint32_t seed) {
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.052f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.025f, {}, "Gary (Accounting)", 1},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.032f, 0.0f, {}, "Brenda (Partner)", 2},
-        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.025f, {}, "Carl (Facilities)", 3},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.052f, 0.0f, {}, "You", 0},
+        {PileRole::HandWest, PileFan::FanVertical, 0.09f, 0.48f, 0.0f, 0.025f, {}, "West", 1},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.12f, 0.032f, 0.0f, {}, "North (Partner)", 2},
+        {PileRole::HandEast, PileFan::FanVertical, 0.91f, 0.48f, 0.0f, 0.025f, {}, "East", 3},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.59f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.38f, 0.48f, 0.0f, 0.0f, {}, "West", 1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.50f, 0.37f, 0.0f, 0.0f, {}, "North", 2},
@@ -908,7 +909,7 @@ void completeBeloteDeal(GameState& s, int takerSeat, Suit trump, std::vector<Gam
     s.aiTurnPending = false;
     s.phaseLabel = std::string("Trump: ") + suitLabel(s.trumpSuit);
     s.statusNote = s.seatNames[static_cast<std::size_t>(takerSeat)] +
-                   " took Trump (" + suitLabel(s.trumpSuit) + "). Operator leads Trick 1.";
+                   " took Trump (" + suitLabel(s.trumpSuit) + "). You lead Trick 1.";
     refreshBeloteActions(s);
 }
 
@@ -997,8 +998,8 @@ void finalizeBeloteDeal(GameState& s, int lastWinner, std::vector<GameEvent>& ev
     s.score = pts[0];
     const GameOutcome out = (pts[0] > pts[1]) ? GameOutcome::Won
                                               : (pts[0] < pts[1] ? GameOutcome::Lost : GameOutcome::Draw);
-    const std::string msg = "Final Belote tally (incl. Dix de Der): You+Brenda " +
-                            std::to_string(pts[0]) + " vs Gary+Carl " + std::to_string(pts[1]) + ".";
+    const std::string msg = "Final Belote score (incl. Dix de Der): You+North " +
+                            std::to_string(pts[0]) + " vs West+East " + std::to_string(pts[1]) + ".";
     emitWestOutcome(s, out, rempli ? "Contrat Rempli" : "Dedans!", msg, ev);
 }
 
@@ -1177,7 +1178,7 @@ std::optional<Move> hintBelote(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 36: Scopa (2-player Italian classic vs Gary, 40-card deck)
+// GameId 36: Scopa (2-player Italian classic vs Opponent, 40-card deck)
 // Piles: 0=South, 1=Gary, 2=Table, 3=Stock, 4=YourCaptures, 5=GaryCaptures
 // extra[0]=yourScopas, extra[1]=garyScopas, extra[2]=lastCapturer(0/1)
 // -----------------------------------------------------------------------------
@@ -1199,13 +1200,14 @@ void dealScopa(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
+    s.seatNames[1] = "Opponent";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.065f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.055f, 0.0f, {}, "Gary (Accounting)", 1},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.065f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.055f, 0.0f, {}, "Opponent", 1},
         {PileRole::TrickCenter, PileFan::FanHorizontal, 0.50f, 0.48f, 0.062f, 0.0f, {}, "Table", -1},
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.48f, 0.0f, 0.0f, {}, "40-Card Stock", -1},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.80f, 0.0f, 0.0f, {}, "Your Captures", -1},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Gary Captures", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Opponent Captures", -1},
     };
     auto deck = makeItalian40Deck(false);
     for (int tries = 0; tries < 8; ++tries) {
@@ -1272,8 +1274,8 @@ void scoreScopaEndgame(GameState& s, std::vector<GameEvent>& ev) {
     s.seatScores[1] = p1;
     s.score = p0 * 10;
     const GameOutcome out = (p0 > p1) ? GameOutcome::Won : (p0 < p1 ? GameOutcome::Lost : GameOutcome::Draw);
-    const std::string msg = "Scopa audit complete (Cards/Diamonds/Settebello/Primiera): You " +
-                            std::to_string(p0) + " vs Gary " + std::to_string(p1) + ".";
+    const std::string msg = "Scopa complete (Cards/Diamonds/Settebello/Primiera): You " +
+                            std::to_string(p0) + " vs Opponent " + std::to_string(p1) + ".";
     emitWestOutcome(s, out, "Scopa Tabulated", msg, ev);
 }
 
@@ -1382,7 +1384,7 @@ std::optional<Move> hintScopa(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 37: Briscola (2-player Italian classic vs Brenda, 40-card deck)
+// GameId 37: Briscola (2-player Italian classic vs Opponent, 40-card deck)
 // Piles: 0=South, 1=Brenda, 2=Stock, 3=OpenBriscola, 4=SouthTrick, 5=BrendaTrick,
 //        6=YourWon, 7=BrendaWon
 // extra[0]=leader, extra[1]=tricksDone
@@ -1396,16 +1398,16 @@ void dealBriscola(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
-    s.seatNames[1] = "Brenda (Compliance)";
+    s.seatNames[1] = "Opponent";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.065f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.055f, 0.0f, {}, "Brenda (Compliance)", 1},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.065f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.055f, 0.0f, {}, "Opponent", 1},
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.36f, 0.0f, 0.0f, {}, "Talon", -1},
-        {PileRole::Reserve, PileFan::Stacked, 0.14f, 0.64f, 0.0f, 0.0f, {}, "Open Briscola", -1},
+        {PileRole::Reserve, PileFan::Stacked, 0.14f, 0.64f, 0.0f, 0.0f, {}, "Trump", -1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.46f, 0.54f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.54f, 0.42f, 0.0f, 0.0f, {}, "North", 1},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.80f, 0.0f, 0.0f, {}, "Your Tricks", -1},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Brenda Tricks", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Opponent Tricks", -1},
     };
     auto deck = makeItalian40Deck(false);
     s.rng.shuffle(deck);
@@ -1420,6 +1422,7 @@ void dealBriscola(GameState& s, GameId id, std::uint32_t seed) {
     for (std::size_t i = 7; i < deck.size(); ++i) s.piles[2].cards.push_back(deck[i]);
     s.trumpSuit = bris.suit();
     s.hasTrump = true;
+    s.piles[3].label = std::string("Trump: ") + suitLabel(s.trumpSuit);
     s.activeSeat = 0;
     s.phaseLabel = std::string("Briscola: ") + suitLabel(s.trumpSuit);
     s.statusNote = "Briscola is " + bris.formalName() + ". No follow-suit requirement; >= 61/120 pts wins.";
@@ -1523,7 +1526,7 @@ bool stepBriscolaAi(GameState& s, std::vector<GameEvent>& ev) {
             const int p1 = s.seatScores[1];
             const GameOutcome out = (p0 >= 61) ? GameOutcome::Won : (p0 == 60 ? GameOutcome::Draw : GameOutcome::Lost);
             emitWestOutcome(s, out, "Briscola Concluded",
-                            "Final tally: You " + std::to_string(p0) + " vs Brenda " + std::to_string(p1) + "/120.",
+                            "Final score: You " + std::to_string(p0) + " vs Opponent " + std::to_string(p1) + "/120.",
                             ev);
             return true;
         }
@@ -1550,7 +1553,7 @@ std::optional<Move> hintBriscola(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 38: Schnapsen (66 — 2-player Austrian classic vs Carl, 20 cards)
+// GameId 38: Schnapsen (66 — 2-player Austrian classic vs Opponent, 20 cards)
 // Piles: 0=South(5), 1=Carl(5), 2=Talon(9), 3=OpenTrump(1), 4=SouthTrick,
 //        5=CarlTrick, 6=YourTricks, 7=CarlTricks
 // extra[0]=leader, extra[1]=talonClosed(0/1), extra[2]=closerSeat(-1/0/1),
@@ -1608,16 +1611,16 @@ void dealSchnapsen(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
-    s.seatNames[1] = "Carl (Facilities)";
+    s.seatNames[1] = "Opponent";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.060f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.050f, 0.0f, {}, "Carl (Facilities)", 1},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.060f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.050f, 0.0f, {}, "Opponent", 1},
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.36f, 0.0f, 0.0f, {}, "Talon", -1},
-        {PileRole::Reserve, PileFan::Stacked, 0.14f, 0.64f, 0.0f, 0.0f, {}, "Open Trump", -1},
+        {PileRole::Reserve, PileFan::Stacked, 0.14f, 0.64f, 0.0f, 0.0f, {}, "Trump", -1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.46f, 0.54f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.54f, 0.42f, 0.0f, 0.0f, {}, "North", 1},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.80f, 0.0f, 0.0f, {}, "Your Tricks", -1},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Carl Tricks", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Opponent Tricks", -1},
     };
     auto deck = makeStrippedDeck(10, true, false, 0);
     s.rng.shuffle(deck);
@@ -1632,6 +1635,7 @@ void dealSchnapsen(GameState& s, GameId id, std::uint32_t seed) {
     for (std::size_t i = 11; i < deck.size(); ++i) s.piles[2].cards.push_back(deck[i]);
     s.trumpSuit = up.suit();
     s.hasTrump = true;
+    s.piles[3].label = std::string("Trump: ") + suitLabel(s.trumpSuit);
     s.extra[2] = -1;
     s.extra[5] = -1;
     s.activeSeat = 0;
@@ -1852,7 +1856,7 @@ std::optional<Move> hintSchnapsen(const GameState& s) {
 }
 
 // -----------------------------------------------------------------------------
-// GameId 39: Pinochle (2-player vs Gary, 48-card double 9..A deck)
+// GameId 39: Pinochle (2-player vs Opponent, 48-card double 9..A deck)
 // Piles: 0=South(12), 1=Gary(12), 2=Stock(23), 3=OpenTrump(1), 4=SouthTrick,
 //        5=GaryTrick, 6=YourTricks, 7=GaryTricks
 // extra[0]=leader, extra[1]=tricksDone
@@ -1899,15 +1903,16 @@ void dealPinochle(GameState& s, GameId id, std::uint32_t seed) {
     s.id = id;
     s.seed = seed;
     s.rng = Rng(seed ? seed : 1u);
+    s.seatNames[1] = "Opponent";
     s.piles = {
-        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.046f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.036f, 0.0f, {}, "Gary (Accounting)", 1},
+        {PileRole::HandSouth, PileFan::FanHorizontal, 0.50f, 0.84f, 0.046f, 0.0f, {}, "You", 0},
+        {PileRole::HandNorth, PileFan::FanHorizontal, 0.50f, 0.14f, 0.036f, 0.0f, {}, "Opponent", 1},
         {PileRole::Stock, PileFan::Stacked, 0.13f, 0.36f, 0.0f, 0.0f, {}, "Double-Deck Stock", -1},
-        {PileRole::Reserve, PileFan::Stacked, 0.13f, 0.64f, 0.0f, 0.0f, {}, "Open Trump", -1},
+        {PileRole::Reserve, PileFan::Stacked, 0.13f, 0.64f, 0.0f, 0.0f, {}, "Trump", -1},
         {PileRole::TrickCenter, PileFan::Stacked, 0.46f, 0.54f, 0.0f, 0.0f, {}, "South", 0},
         {PileRole::TrickCenter, PileFan::Stacked, 0.54f, 0.42f, 0.0f, 0.0f, {}, "North", 1},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.80f, 0.0f, 0.0f, {}, "Your Tricks", -1},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Gary Tricks", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.20f, 0.0f, 0.0f, {}, "Opponent Tricks", -1},
     };
     auto deck = makeStrippedDeck(9, true, false, 0);
     auto copy2 = makeStrippedDeck(9, true, false, 1);
@@ -1924,6 +1929,7 @@ void dealPinochle(GameState& s, GameId id, std::uint32_t seed) {
     for (std::size_t i = 25; i < deck.size(); ++i) s.piles[2].cards.push_back(deck[i]);
     s.trumpSuit = up.suit();
     s.hasTrump = true;
+    s.piles[3].label = std::string("Trump: ") + suitLabel(s.trumpSuit);
     sortPinochleHand(s.piles[0].cards, s.trumpSuit);
     s.internalPhase = kPinPhaseMeld;
     s.activeSeat = 0;
@@ -2016,7 +2022,7 @@ void executePinochleMeldTabulation(GameState& s, std::vector<GameEvent>& ev) {
     s.internalPhase = kPinPhasePlay;
     s.phaseLabel = std::string("Pinochle (Trump: ") + suitLabel(s.trumpSuit) + ")";
     s.statusNote = "Melds tabulated — You: +" + std::to_string(m0) +
-                   ", Gary: +" + std::to_string(m1) + ". Lead Trick 1.";
+                   ", Opponent: +" + std::to_string(m1) + ". Lead Trick 1.";
     ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, m0, s.statusNote});
 }
 
@@ -2045,8 +2051,8 @@ bool concludePinochleIfDone(GameState& s, std::vector<GameEvent>& ev) {
     const int p1 = s.seatScores[1];
     const GameOutcome out = (p0 > p1) ? GameOutcome::Won
                                       : (p0 < p1 ? GameOutcome::Lost : GameOutcome::Draw);
-    emitWestOutcome(s, out, "Pinochle Audit Complete",
-                    "Final Melds + Tricks: You " + std::to_string(p0) + " vs Gary " + std::to_string(p1) + ".",
+    emitWestOutcome(s, out, "Pinochle Complete",
+                    "Final Melds + Tricks: You " + std::to_string(p0) + " vs Opponent " + std::to_string(p1) + ".",
                     ev);
     return true;
 }

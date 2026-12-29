@@ -80,6 +80,21 @@ void testDealInvariantsAndDeterminism() {
     }
 }
 
+void testVisibleTotals() {
+    using namespace bc98;
+    Pile hand;
+    hand.cards = {Card::make(Suit::Hearts,Rank::Ace,true), Card::make(Suit::Clubs,Rank::Ten,false)};
+    assert(visibleHandValue(GameId::Blackjack,hand) == "11 showing");
+    hand.cards.back() = Card::make(Suit::Hearts,Rank::Five,false);
+    assert(visibleHandValue(GameId::Blackjack,hand) == "11 showing");
+    assert(visibleHandValue(GameId::Baccarat,hand) == "1");
+    hand.cards.back().setFaceUp(true);
+    assert(visibleHandValue(GameId::Blackjack,hand) == "Soft 16");
+    hand.cards.push_back(Card::make(Suit::Clubs,Rank::King,true));
+    assert(visibleHandValue(GameId::Blackjack,hand) == "16");
+    assert(visibleHandValue(GameId::Baccarat,hand) == "6");
+}
+
 void testBlackjackRules() {
     GameState s;
     std::vector<GameEvent> ev;
@@ -493,6 +508,7 @@ void testFifteenSeedPlayoutsAllTwelveGames() {
 
 int main() {
     testDealInvariantsAndDeterminism();
+    testVisibleTotals();
     testBlackjackRules();
     testVideoPokerPaytableAndHold();
     testBaccaratAndCasinoWarRules();

@@ -56,27 +56,27 @@ PokerStats analyzePokerHand(const std::vector<Card>& cards) noexcept {
 }
 
 std::pair<int, const char*> classifyPokerHigh(const PokerStats& st) noexcept {
-    if (st.isFlush && st.isRoyal) return {250, "Royal Flush"};
-    if (st.isFlush && st.isStraight) return {50, "Straight Flush"};
-    if (st.maxCount == 4) return {25, "Four of a Kind"};
-    if (st.maxCount == 3 && st.pairs == 1) return {9, "Full House"};
-    if (st.isFlush) return {6, "Flush"};
+    if (st.isFlush && st.isRoyal) return pokerAwards[0];
+    if (st.isFlush && st.isStraight) return pokerAwards[1];
+    if (st.maxCount == 4) return pokerAwards[2];
+    if (st.maxCount == 3 && st.pairs == 1) return pokerAwards[3];
+    if (st.isFlush) return pokerAwards[4];
     return {0, nullptr};
 }
 
 std::pair<int, const char*> classifyPokerStats(const PokerStats& st) noexcept {
     const auto high = classifyPokerHigh(st);
     if (high.second != nullptr) return high;
-    if (st.isStraight) return {4, "Straight"};
-    if (st.maxCount == 3) return {3, "Three of a Kind"};
-    if (st.pairs == 2) return {2, "Two Pair"};
-    if (st.hasHighPair) return {1, "Jacks or Better"};
+    if (st.isStraight) return pokerAwards[5];
+    if (st.maxCount == 3) return pokerAwards[6];
+    if (st.pairs == 2) return pokerAwards[7];
+    if (st.hasHighPair) return pokerAwards[8];
     return {0, "No Qualifying Combination"};
 }
 
 int evaluateVideoPokerMultiplier(const std::vector<Card>& cards, const char** outName = nullptr) {
     if (cards.size() != 5) {
-        if (outName) *outName = "Incomplete Filing";
+        if (outName) *outName = "Incomplete Hand";
         return 0;
     }
     const auto [mult, label] = classifyPokerStats(analyzePokerHand(cards));
@@ -158,7 +158,7 @@ void recycleIfLow(GameState& s, int stockPile, int discardPile, std::size_t minC
     s.rng.shuffle(stock);
     ev.push_back({GameEventKind::Shuffled, 255, discardPile, stockPile,
                   s.piles[static_cast<std::size_t>(stockPile)].normX, 0,
-                  "Shoe replenished from archive and reshuffled per ISO-9001."});
+                  "Shoe reshuffled."});
 }
 
 void checkSessionOutcome(GameState& s, int startBankroll, int targetBankroll, int minBet,
@@ -166,15 +166,15 @@ void checkSessionOutcome(GameState& s, int startBankroll, int targetBankroll, in
     s.score = s.bankroll;
     if (s.bankroll < minBet) {
         s.outcome = GameOutcome::Lost;
-        s.phaseLabel = "Ledger Exhausted";
-        s.statusNote += " Operating funds below minimum requisition; session closed.";
+        s.phaseLabel = "Bankroll Exhausted";
+        s.statusNote += " Bankroll below minimum bet; session closed.";
         ev.push_back({GameEventKind::Defeat, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
         return;
     }
     if (s.bankroll >= targetBankroll) {
         s.outcome = GameOutcome::Won;
-        s.phaseLabel = "Quota Satisfied";
-        s.statusNote += " Target reserve achieved. Session complete.";
+        s.phaseLabel = "Target Reached";
+        s.statusNote += " Target bankroll reached. Session complete.";
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
         ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.bankroll, "Deal Complete"});
         return;
@@ -182,19 +182,19 @@ void checkSessionOutcome(GameState& s, int startBankroll, int targetBankroll, in
     if (s.roundNumber < maxRounds) return;
     if (s.bankroll > startBankroll) {
         s.outcome = GameOutcome::Won;
-        s.phaseLabel = "Audit Surplus";
-        s.statusNote += " 12-round session concluded in surplus. Session complete.";
+        s.phaseLabel = "Session Surplus";
+        s.statusNote += " 12-round session ended ahead. Session complete.";
         ev.push_back({GameEventKind::Victory, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
         ev.push_back({GameEventKind::StampApproved, 255, -1, -1, 0.5f, s.bankroll, "Deal Complete"});
     } else if (s.bankroll < startBankroll) {
         s.outcome = GameOutcome::Lost;
-        s.phaseLabel = "Audit Deficit";
-        s.statusNote += " 12-cycle audit concluded in deficit. Memo filed.";
+        s.phaseLabel = "Session Deficit";
+        s.statusNote += " 12-round session ended down.";
         ev.push_back({GameEventKind::Defeat, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
     } else {
         s.outcome = GameOutcome::Draw;
-        s.phaseLabel = "Audit Balanced";
-        s.statusNote += " 12-cycle audit concluded at exact par. No action required.";
+        s.phaseLabel = "Session Even";
+        s.statusNote += " 12-round session ended even.";
         ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, s.bankroll, s.statusNote});
     }
 }
@@ -263,17 +263,17 @@ void settleBlackjackComparison(GameState& s, std::vector<GameEvent>& ev) {
     const int dTotal = evalBlackjackHand(s.piles[1].cards).total;
     if (dTotal > 21 || pTotal > dTotal) {
         s.bankroll += s.currentBet * 2;
-        s.statusNote = "Operator (" + std::to_string(pTotal) + ") prevails over Dealer (" +
-                       std::to_string(dTotal) + "). Ledger credited +" + std::to_string(s.currentBet) + ".";
+        s.statusNote = "You (" + std::to_string(pTotal) + ") beat Dealer (" +
+                       std::to_string(dTotal) + "). Won +" + std::to_string(s.currentBet) + ".";
     } else if (pTotal == dTotal) {
         s.bankroll += s.currentBet;
-        s.statusNote = "Exact parity at " + std::to_string(pTotal) + ". Wager returned unchanged.";
+        s.statusNote = "Push at " + std::to_string(pTotal) + ". Bet returned.";
     } else {
-        s.statusNote = "Compliance Dealer (" + std::to_string(dTotal) + ") exceeds Operator (" +
-                       std::to_string(pTotal) + "). Allocation forfeited.";
+        s.statusNote = "Dealer (" + std::to_string(dTotal) + ") beats You (" +
+                       std::to_string(pTotal) + "). Bet lost.";
     }
     s.internalPhase = 1;
-    s.phaseLabel = "Hand Concluded";
+    s.phaseLabel = "Hand Complete";
     checkSessionOutcome(s, 100, 200, 10, 12, ev);
     refreshBlackjackActions(s);
 }
@@ -291,17 +291,17 @@ void settleBlackjackNatural(GameState& s, bool pNat, bool dNat, std::vector<Game
     revealDealerHole(s, ev);
     if (pNat && dNat) {
         s.bankroll += s.currentBet;
-        s.statusNote = "Simultaneous Natural 21. Wager refunded per Policy 21-C.";
+        s.statusNote = "Both hold Natural 21. Push — bet returned.";
     } else if (pNat) {
         const int payout = s.currentBet + (s.currentBet * 3) / 2;
         s.bankroll += payout;
-        s.statusNote = "Natural 21 certified! Paid 3:2 (+" +
-                       std::to_string((s.currentBet * 3) / 2) + " units).";
+        s.statusNote = "Blackjack! Paid 3:2 (+" +
+                       std::to_string((s.currentBet * 3) / 2) + ").";
     } else {
-        s.statusNote = "Compliance Dealer holds Natural 21. Wager forfeited.";
+        s.statusNote = "Dealer has Blackjack. Bet lost.";
     }
     s.internalPhase = 1;
-    s.phaseLabel = "Natural Resolution";
+    s.phaseLabel = "Blackjack";
     checkSessionOutcome(s, 100, 200, 10, 12, ev);
     refreshBlackjackActions(s);
 }
@@ -325,10 +325,10 @@ void startBlackjackHand(GameState& s, std::vector<GameEvent>& ev) {
         return;
     }
     s.internalPhase = 0;
-    s.phaseLabel = "Operator Decision";
-    s.statusNote = "Round " + std::to_string(s.roundNumber) + ": Operator total " +
+    s.phaseLabel = "Your Turn";
+    s.statusNote = "Round " + std::to_string(s.roundNumber) + ": Your total is " +
                    std::to_string(p.total) + (p.soft ? " (soft)" : "") +
-                   ". Select Hit, Stand, or Double Down.";
+                   ". Choose Hit, Stand, or Double Down.";
     refreshBlackjackActions(s);
 }
 
@@ -336,9 +336,9 @@ void dealBlackjack(GameState& s, GameId id, std::uint32_t seed) {
     resetCasinoState(s, id, seed, 100, 10);
     s.piles = {
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.25f, 0.0f, 0.0f, makeShuffledDeck(s.rng), "Shoe", -1},
-        {PileRole::DealerHand, PileFan::FanHorizontal, 0.50f, 0.25f, 0.06f, 0.0f, {}, "Compliance Dealer", 2},
-        {PileRole::PlayerHand, PileFan::FanHorizontal, 0.50f, 0.72f, 0.06f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.25f, 0.0f, 0.0f, {}, "Archive", -1},
+        {PileRole::DealerHand, PileFan::FanHorizontal, 0.50f, 0.25f, 0.06f, 0.0f, {}, "Dealer", 2},
+        {PileRole::PlayerHand, PileFan::FanHorizontal, 0.50f, 0.72f, 0.06f, 0.0f, {}, "You", 0},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.25f, 0.0f, 0.0f, {}, "Discard", -1},
     };
     std::vector<GameEvent> initEv;
     startBlackjackHand(s, initEv);
@@ -351,8 +351,8 @@ bool applyBlackjackHit(GameState& s, std::vector<GameEvent>& ev) {
     if (p.total > 21) {
         revealDealerHole(s, ev);
         s.internalPhase = 1;
-        s.phaseLabel = "Threshold Exceeded";
-        s.statusNote = "Operator exceeded threshold 21 (" + std::to_string(p.total) + "). Wager forfeited.";
+        s.phaseLabel = "Bust";
+        s.statusNote = "Bust at " + std::to_string(p.total) + ". Bet lost.";
         checkSessionOutcome(s, 100, 200, 10, 12, ev);
         refreshBlackjackActions(s);
         return true;
@@ -361,7 +361,7 @@ bool applyBlackjackHit(GameState& s, std::vector<GameEvent>& ev) {
         resolveBlackjackDealer(s, ev);
         return true;
     }
-    s.statusNote = "Operator total " + std::to_string(p.total) + (p.soft ? " (soft)" : "") + ".";
+    s.statusNote = "Your total: " + std::to_string(p.total) + (p.soft ? " (soft)" : "") + ".";
     refreshBlackjackActions(s);
     return true;
 }
@@ -377,8 +377,8 @@ bool applyBlackjackDouble(GameState& s, std::vector<GameEvent>& ev) {
     if (p.total > 21) {
         revealDealerHole(s, ev);
         s.internalPhase = 1;
-        s.phaseLabel = "Threshold Exceeded";
-        s.statusNote = "Doubled hand busted at " + std::to_string(p.total) + ". Allocation forfeited.";
+        s.phaseLabel = "Bust";
+        s.statusNote = "Doubled hand busted at " + std::to_string(p.total) + ". Bet lost.";
         checkSessionOutcome(s, 100, 200, 10, 12, ev);
         refreshBlackjackActions(s);
         return true;
@@ -484,7 +484,7 @@ void dealVideoPoker(GameState& s, GameId id, std::uint32_t seed) {
     resetCasinoState(s, id, seed, 100, 5);
     s.piles = {
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.28f, 0.0f, 0.0f, makeShuffledDeck(s.rng), "Deck", -1},
-        {PileRole::PlayerHand, PileFan::FanHorizontal, 0.50f, 0.58f, 0.12f, 0.0f, {}, "5-Card Audit", 0},
+        {PileRole::PlayerHand, PileFan::FanHorizontal, 0.50f, 0.58f, 0.12f, 0.0f, {}, "Your Hand", 0},
         {PileRole::Discard, PileFan::Stacked, 0.86f, 0.28f, 0.0f, 0.0f, {}, "Discarded", -1},
     };
     std::vector<GameEvent> initEv;
@@ -514,13 +514,13 @@ bool applyVideoPokerDraw(GameState& s, std::vector<GameEvent>& ev) {
     const int payout = mult * s.currentBet;
     s.bankroll += payout;
     s.internalPhase = 1;
-    s.phaseLabel = "Audit Evaluated";
+    s.phaseLabel = "Hand Evaluated";
     if (mult > 0) {
-        s.statusNote = std::string("Audit Result: ") + handName + " (" + std::to_string(mult) +
-                       "x). Credited " + std::to_string(payout) + " units.";
+        s.statusNote = std::string("Result: ") + handName + " (" + std::to_string(mult) +
+                       "x). Won " + std::to_string(payout) + ".";
         ev.push_back({GameEventKind::FoundationDeposit, 255, 1, 1, 0.5f, payout, s.statusNote});
     } else {
-        s.statusNote = "Audit Result: No Qualifying Combination. Allocation forfeited.";
+        s.statusNote = "Result: No qualifying hand. Bet lost.";
     }
     checkSessionOutcome(s, 100, 250, 5, 12, ev);
     refreshVideoPokerActions(s);
@@ -644,10 +644,10 @@ void dealBaccarat(GameState& s, GameId id, std::uint32_t seed) {
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.25f, 0.0f, 0.0f, makeShuffledDeck(s.rng), "Shoe", -1},
         {PileRole::PlayerHand, PileFan::FanHorizontal, 0.35f, 0.58f, 0.065f, 0.0f, {}, "Player (Punto)", 0},
         {PileRole::DealerHand, PileFan::FanHorizontal, 0.67f, 0.58f, 0.065f, 0.0f, {}, "Banker (Banco)", 2},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.25f, 0.0f, 0.0f, {}, "Archive", -1},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.25f, 0.0f, 0.0f, {}, "Discard", -1},
     };
-    s.phaseLabel = "Allocate Wager";
-    s.statusNote = "Select Player, Banker, or Tie to execute Punto Banco coup.";
+    s.phaseLabel = "Place Bet";
+    s.statusNote = "Bet Player, Banker, or Tie for the next Baccarat hand.";
     refreshBaccaratActions(s);
 }
 
@@ -656,28 +656,28 @@ void settleBaccaratCoup(GameState& s, int betCode, int pTotal, int bTotal, std::
     if (pTotal > bTotal) {
         if (betCode == kBacBetPlayer) {
             s.bankroll += s.currentBet * 2;
-            s.statusNote = scores + "Player wins; credited +" + std::to_string(s.currentBet) + ".";
+            s.statusNote = scores + "Player wins; won +" + std::to_string(s.currentBet) + ".";
         } else {
-            s.statusNote = scores + "Player wins; allocation forfeited.";
+            s.statusNote = scores + "Player wins; bet lost.";
         }
     } else if (bTotal > pTotal) {
         if (betCode == kBacBetBanker) {
             const int profit = (s.currentBet * 19) / 20;
             s.bankroll += s.currentBet + profit;
-            s.statusNote = scores + "Banker wins; credited +" + std::to_string(profit) + " (5% commission).";
+            s.statusNote = scores + "Banker wins; won +" + std::to_string(profit) + " (5% commission).";
         } else {
-            s.statusNote = scores + "Banker wins; allocation forfeited.";
+            s.statusNote = scores + "Banker wins; bet lost.";
         }
     } else {
         if (betCode == kBacBetTie) {
             s.bankroll += s.currentBet * 9;
-            s.statusNote = scores + "Tie certified! Paid 8:1 (+" + std::to_string(s.currentBet * 8) + ").";
+            s.statusNote = scores + "Tie! Paid 8:1 (+" + std::to_string(s.currentBet * 8) + ").";
         } else {
             s.bankroll += s.currentBet;
-            s.statusNote = scores + "Tie recorded; Player/Banker allocation pushed.";
+            s.statusNote = scores + "Tie; Player/Banker bet pushed.";
         }
     }
-    s.phaseLabel = "Coup Settled";
+    s.phaseLabel = "Hand Settled";
     checkSessionOutcome(s, 200, 400, 20, 12, ev);
     if (s.outcome == GameOutcome::InProgress) ++s.roundNumber;
     refreshBaccaratActions(s);
@@ -752,7 +752,7 @@ void refreshCasinoWarActions(GameState& s) {
     const bool canEscalate = inWar && s.bankroll >= s.currentBet;
     s.actions = {
         {"deal", "Deal", kWarActDeal, ready, ready},
-        {"war", "Escalate to War", kWarActEscalate, canEscalate, canEscalate},
+        {"war", "Go to War", kWarActEscalate, canEscalate, canEscalate},
         {"surrender", "Surrender (50%)", kWarActSurrender, inWar, inWar && !canEscalate},
     };
 }
@@ -761,13 +761,13 @@ void dealCasinoWar(GameState& s, GameId id, std::uint32_t seed) {
     resetCasinoState(s, id, seed, 100, 10);
     s.piles = {
         {PileRole::Stock, PileFan::Stacked, 0.14f, 0.50f, 0.0f, 0.0f, makeShuffledDeck(s.rng), "Shoe", -1},
-        {PileRole::DealerHand, PileFan::FanHorizontal, 0.50f, 0.28f, 0.07f, 0.0f, {}, "Compliance Dealer", 2},
-        {PileRole::PlayerHand, PileFan::FanHorizontal, 0.50f, 0.72f, 0.07f, 0.0f, {}, "Operator (You)", 0},
-        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.50f, 0.0f, 0.0f, {}, "Burn & Archive", -1},
+        {PileRole::DealerHand, PileFan::FanHorizontal, 0.50f, 0.28f, 0.07f, 0.0f, {}, "Dealer", 2},
+        {PileRole::PlayerHand, PileFan::FanHorizontal, 0.50f, 0.72f, 0.07f, 0.0f, {}, "You", 0},
+        {PileRole::Discard, PileFan::Stacked, 0.86f, 0.50f, 0.0f, 0.0f, {}, "Discard", -1},
     };
     s.internalPhase = 0;
-    s.phaseLabel = "Ready for Comparison";
-    s.statusNote = "Click Deal to initiate pairwise rank magnitude comparison.";
+    s.phaseLabel = "Ready to Deal";
+    s.statusNote = "Click Deal to draw one card each against the dealer.";
     refreshCasinoWarActions(s);
 }
 
@@ -784,21 +784,21 @@ bool applyWarDeal(GameState& s, std::vector<GameEvent>& ev) {
     const int dRank = aceHighRank(dCard);
     if (pRank > dRank) {
         s.bankroll += s.currentBet * 2;
-        s.statusNote = pCard.shortName() + " exceeds " + dCard.shortName() + ". Credited +" +
+        s.statusNote = pCard.shortName() + " beats " + dCard.shortName() + ". Won +" +
                        std::to_string(s.currentBet) + ".";
-        s.phaseLabel = "Comparison Won";
+        s.phaseLabel = "Round Won";
         checkSessionOutcome(s, 100, 200, 10, 12, ev);
         if (s.outcome == GameOutcome::InProgress) ++s.roundNumber;
     } else if (pRank < dRank) {
-        s.statusNote = dCard.shortName() + " exceeds " + pCard.shortName() + ". Allocation forfeited.";
-        s.phaseLabel = "Comparison Lost";
+        s.statusNote = dCard.shortName() + " beats " + pCard.shortName() + ". Bet lost.";
+        s.phaseLabel = "Round Lost";
         checkSessionOutcome(s, 100, 200, 10, 12, ev);
         if (s.outcome == GameOutcome::InProgress) ++s.roundNumber;
     } else {
         s.internalPhase = 1;
-        s.phaseLabel = "Dispute Escalation";
-        s.statusNote = "Exact rank tie (" + pCard.shortName() + " vs " + dCard.shortName() +
-                       "). Escalate to War or Surrender 50%.";
+        s.phaseLabel = "Tie — War?";
+        s.statusNote = "Tie (" + pCard.shortName() + " vs " + dCard.shortName() +
+                       "). Go to War or Surrender half your bet.";
         ev.push_back({GameEventKind::PhaseChanged, 255, -1, -1, 0.5f, 0, s.statusNote});
     }
     s.score = s.bankroll;
@@ -840,8 +840,8 @@ bool applyWarSurrender(GameState& s, std::vector<GameEvent>& ev) {
     const int refund = s.currentBet / 2;
     s.bankroll += refund;
     s.internalPhase = 0;
-    s.phaseLabel = "Dispute Surrendered";
-    s.statusNote = "Operator surrendered dispute. Refunded 50% (" + std::to_string(refund) + " units).";
+    s.phaseLabel = "Surrendered";
+    s.statusNote = "Surrendered the tie. Refunded 50% (" + std::to_string(refund) + ").";
     checkSessionOutcome(s, 100, 200, 10, 12, ev);
     if (s.outcome == GameOutcome::InProgress) ++s.roundNumber;
     refreshCasinoWarActions(s);
@@ -919,6 +919,24 @@ constexpr FamilyHandler kCasinoHandler{
     dispatchDeal, dispatchApply, dispatchAi, dispatchLegal, dispatchHint, noAutoComplete, noAutoStep};
 
 } // namespace
+
+std::string visibleHandValue(GameId id, const Pile& hand) {
+    std::vector<Card> visible;
+    for (auto card : hand.cards) if (card.faceUp()) visible.push_back(card);
+    if (visible.empty()) return {};
+    if (id == GameId::Blackjack) {
+        const auto [points, soft] = evalBlackjackHand(visible);
+        const bool partial = visible.size() < hand.cards.size();
+        if (points == 21 && visible.size() == 2 && !partial) return "Blackjack";
+        return (soft && !partial ? "Soft " : "") + std::to_string(points) + (partial ? " showing" : "");
+    }
+    if (id == GameId::Baccarat) return std::to_string(baccaratHandTotal(visible));
+    if (id == GameId::VideoPoker) {
+        const char* label = nullptr;
+        if (detail::evaluateVideoPokerMultiplier(visible, &label) > 0) return label;
+    }
+    return {};
+}
 
 const FamilyHandler& casinoHandler() noexcept { return kCasinoHandler; }
 
